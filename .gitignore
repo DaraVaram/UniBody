@@ -1,0 +1,9 @@
+# weights and outputs never go into git
+checkpoints/
+outputs/
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+__pycache__/
+*.pyc
