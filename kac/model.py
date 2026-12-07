@@ -9,6 +9,7 @@
   exactly the body joints of the full Fast 3DB pipeline (the hand decoder only changes hand pose and wrist twist).
 """
 import contextlib
+import io
 from typing import Callable, Dict, Optional
 
 import torch
@@ -68,7 +69,7 @@ def _vit_attention_shim():
     """Upstream's ViT blocks call flash_attn_func of the flash_attn package, which the job image does not have.
     The same operation through PyTorch's scaled_dot_product_attention (flash_attn's layout: [B, N, heads, dim])."""
     import torch.nn.functional as F
-    with contextlib.redirect_stdout(None):
+    with contextlib.redirect_stdout(io.StringIO()):
         import sam_3d_body.models.backbones.vit as V
 
     if hasattr(V, "flash_attn_func"):
@@ -89,7 +90,9 @@ def load_model(device: str = "cuda"):
         cpu_shim()
     if kac.BASE != "dinov3":
         _vit_attention_shim()
-    with contextlib.redirect_stdout(None):
+    # upstream prints while it builds; a buffer, not None: torch.hub writes to sys.stdout when it downloads
+    # the DINOv3 code on a machine that has no cached copy
+    with contextlib.redirect_stdout(io.StringIO()):
         model, cfg = load_sam_3d_body(
             f"{CKPT}/model.ckpt", device=device, mhr_path=f"{CKPT}/assets/mhr_model.pt"
         )
