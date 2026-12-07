@@ -16,6 +16,15 @@ pip install torch torchvision          # the build for your CUDA, see pytorch.or
 pip install -r requirements.txt
 ```
 
+On a server without a display, `import cv2` then fails with `libGL.so.1: cannot open shared object file`: the
+detector package pulls in OpenCV's desktop build. Nothing here opens a window, so swap it for the headless build of
+the same version:
+
+```bash
+V=$(pip show opencv-python | sed -n 's/^Version: //p')
+pip uninstall -y opencv-python && pip install "opencv-python-headless==$V"
+```
+
 ## Checkpoints
 
 Three files go into `checkpoints/` (or pass their paths with the flags shown):
