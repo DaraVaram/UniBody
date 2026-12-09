@@ -1,6 +1,6 @@
 """UniBody on one photo: find the people, recover a 3D body mesh with hands for each, save the meshes and an overlay.
 
-    python demo.py --image photo.jpg --unibody checkpoints/unibody.pt
+    python demo.py --image assets/examples/skateboard.jpg
 
 Writes <out>/<name>_unibody.npz (meshes in camera space, keypoints, camera) and <name>_overlay.jpg, and prints the
 time per call. See README.md for the checkpoints it needs.
@@ -50,6 +50,10 @@ def detect(img_bgr, yolo_path, conf, device):
     kps = r.keypoints.data.cpu().numpy().astype(np.float32)
     order = np.argsort(-(boxes[:, 2] - boxes[:, 0]) * (boxes[:, 3] - boxes[:, 1]))
     return boxes[order], kps[order]
+
+
+def people(n):
+    return f"{n} person" if n == 1 else f"{n} people"
 
 
 def default_K(W, H):
@@ -117,7 +121,7 @@ def main():
     H, W = img_rgb.shape[:2]
     boxes, kps = detect(img_bgr, a.yolo, a.conf, a.device)
     boxes, kps = boxes[:a.max_people], kps[:a.max_people]
-    print(f"{a.image}: {W}x{H}, {len(boxes)} people")
+    print(f"{a.image}: {W}x{H}, {people(len(boxes))}")
     if not len(boxes):
         return
     K = default_K(W, H)
@@ -146,7 +150,7 @@ def main():
                 st.forward(batch)
                 torch.cuda.synchronize()
                 ms.append((time.perf_counter() - t) * 1000)
-            print(f"network: {np.median(ms):.1f} ms per call for {len(boxes)} people (median of {a.runs}, "
+            print(f"network: {np.median(ms):.1f} ms per call for {people(len(boxes))} (median of {a.runs}, "
                   f"{torch.cuda.get_device_name()}{', --fast' if a.fast else ''}); crops on the CPU: {crop_ms:.1f} ms")
 
     f32 = lambda x: x.detach().float().cpu().numpy()  # noqa: E731
@@ -159,7 +163,7 @@ def main():
                         boxes=boxes, kps17=kps, K=K)
     cv2.imwrite(f"{a.out}/{name}_overlay.jpg", overlay(img_rgb, verts, faces, K)[:, :, ::-1],
                 [cv2.IMWRITE_JPEG_QUALITY, 92])
-    print(f"saved {a.out}/{name}_unibody.npz ({verts.shape[0]} meshes x {verts.shape[1]} vertices) "
+    print(f"saved {a.out}/{name}_unibody.npz ({people(verts.shape[0])}, {verts.shape[1]} vertices each) "
           f"and {a.out}/{name}_overlay.jpg")
 
 

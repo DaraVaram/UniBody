@@ -100,7 +100,7 @@ def skeleton_keep(kps17, box, cx, cy, s, G, K, min_conf=0.3, ss=4, mode="skeleto
 
 
 # FHMR_MAX_SS=1 (environment): plain bilinear down-sampling, exactly as upstream's pre-processing does it, instead
-# of the area average. A test switch (STATUS.md 1f); every training run so far used the default.
+# of the area average. A test switch; UniBody was trained with the default.
 MAX_SS = int(os.environ.get("FHMR_MAX_SS", "8"))
 
 

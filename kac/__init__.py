@@ -35,7 +35,7 @@ FAST3DB_ENV = dict(
 for _k, _v in FAST3DB_ENV.items():
     os.environ.setdefault(_k, _v)
 
-# The pod and the job containers report all host CPUs; cap BLAS threads (see RCP notes).
+# Containers often report every host CPU: cap the BLAS threads (override with KAC_THREADS).
 _nthreads = os.environ.get("KAC_THREADS", "4")
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_k, _nthreads)

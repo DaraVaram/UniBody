@@ -108,65 +108,65 @@ class FoveaConfig:
     train_backbone: bool = False  # unfreeze full student backbone (for backbone distillation)
     dec_layers: int = 6  # number of PromptableDecoder layers to keep (6 = full; 3 = fast strided [0,2,5])
     dec_first: bool = False  # keep the first dec_layers layers instead of a strided subset (early exit)
-    # CLAUDE-ATTEMPT: body-only (uniform) models use the same DINOv3 encoder path as foveated ones, so depth
-    # pruning and fp32 master weights behave identically in both. False reproduces the parent project's checkpoints.
+    # Body-only (uniform) models use the same DINOv3 encoder path as foveated ones, so depth
+    # pruning and fp32 master weights behave identically in both. False reproduces the earlier body-only checkpoints.
     body_via_joint: bool = False
-    # CLAUDE-ATTEMPT ablations of the single-pass design (defaults = the method):
+    # Ablations of the single-pass design (defaults = the method):
     #   enc_isolated: the regions do not attend to each other in the encoder (three small passes, same tokens);
     #   rope_mode "local": every region uses its own [0, 1]^2 grid instead of its position in the body-crop frame.
     enc_isolated: bool = False
-    # CLAUDE-ATTEMPT: a hand fovea is left empty where the teacher's hand decoder cannot be used (crop of at most
+    # A hand fovea is left empty where the teacher's hand decoder cannot be used (crop of at most
     # 64 px, or no wrist detection); see fhmr.data.hand_eligible. Applied where the crops are cut (build_sample).
     fovea_gate: bool = False
-    # CLAUDE-ATTEMPT: the output head mirrors the structure of the teacher's output. The teacher's result holds, per
+    # The output head mirrors the structure of the teacher's output. The teacher's result holds, per
     # hand, either its hand decoder's estimate or its body decoder's, chosen by its fusion. With hand_fusion the
     # student predicts both estimates from the pose token (the body head, and a second head initialised as a copy of
     # it) and the fusion decision (a gate), so each output imitates one deterministic function.
     hand_fusion: bool = False
-    # CLAUDE-ATTEMPT (needs hand_fusion): the hand head predicts each hand's global orientation, as the teacher's
+    # (Needs hand_fusion.) The hand head predicts each hand's global orientation, as the teacher's
     # hand decoder does, and the wrist angles follow from the teacher's closed-form wrist IK against the student's
     # own forearm (see head_pose_fused_forward). Without it the hand head regresses the wrist angles directly; those
     # are the hand's orientation relative to the teacher's forearm estimate, which the student does not reproduce.
     hand_ik: bool = False
-    # CLAUDE-ATTEMPT (with hand_ik): where the hand's global rotation is read from. True: from the hand head's own
+    # (With hand_ik.) Where the hand's global rotation is read from. True: from the hand head's own
     # parameter vector by the skeleton's forward kinematics, which is what the teacher does with its hand decoder's
     # output; the hand head starts as a copy of the body head, so at the start the fused output equals the body
     # head's. False: a separate small MLP on the pose token predicts the rotation (6D), starting from the identity.
     hand_rot_fk: bool = False
-    # CLAUDE-ATTEMPT: sparse body crop. k_body > 0: of the body crop's (r_body / 16)^2 tokens only the k_body
+    # Sparse body crop. k_body > 0: of the body crop's (r_body / 16)^2 tokens only the k_body
     # closest to the detector's skeleton enter the encoder and the decoder (fhmr.data.skeleton_keep; indices arrive
     # as batch["keep"]). The kept tokens keep their grid positions (RoPE, decoder position encoding, rays).
     # keep_mode: skeleton (the method) | box | random (controls).
     k_body: int = 0
     keep_mode: str = "skeleton"
-    # CLAUDE-ATTEMPT (control, body crop only): token merging in the encoder (ToMe, kac/tome.py): the paper's
+    # (Control, body crop only; its ToMe module is not in this release.) Token merging in the encoder: the paper's
     # decreasing schedule from block 0 with tome_r merges per block on average (2 * tome_r in the first block, 0 in
     # the last); the decoder is given the full grid back (every cell gets the feature of the token that holds it).
     # At 512 px, 11 merges cost 76 % of the encoder's FLOPs (as a 448 px crop), 20 cost 57 % (as 384 px).
     tome_r: int = 0
-    # CLAUDE-ATTEMPT (with hand_fusion): what the fusion decision is read from. False: the pose token only. True:
+    # (With hand_fusion.) What the fusion decision is read from. False: the pose token only. True:
     # the pose token, each hand's mean fovea token (encoder output) and the hand crop's size in the image (log of
     # side / 64 px): the decision is "can the teacher's hand decoder be trusted on this crop", which is a property
     # of the hand crop.
     gate_fovea: bool = False
-    # CLAUDE-ATTEMPT (with hand_fusion): two decoder passes over the same encoder output. The body pass sees the
+    # (With hand_fusion.) Two decoder passes over the same encoder output. The body pass sees the
     # body-crop tokens only, i.e. it is the teacher's body decoder at the student's resolution, undisturbed by the
     # hand tokens; the hand pass sees body + hand tokens and supplies the hands (finger pose, hand orientation,
     # hand scale), which are fused into the body pass's skeleton as the teacher fuses its hand decoder's hands.
     two_stream: bool = False
-    # CLAUDE-ATTEMPT (with hand_fusion): "learned" = the gate network decides per hand; "eligible" = every hand
+    # (With hand_fusion.) "learned" = the gate network decides per hand; "eligible" = every hand
     # whose crop is usable (fhmr.data.hand_eligible, the teacher's input-side rule) takes the hand estimate.
     gate_mode: str = "learned"
     shared_head: bool = False  # two_stream: the hand pass is read by the body head (no separate hand head)
-    # CLAUDE-ATTEMPT: how the crops the model was trained on are down-sampled (fhmr.data.crop_square). 0: the
+    # How the crops the model was trained on are down-sampled (fhmr.data.crop_square). 0: the
     # default (area average over the source footprint); 1: plain bilinear, exactly upstream's pre-processing.
     # The evaluation cuts its crops the same way (fhmr.predict.Student).
     max_ss: int = 0
-    # CLAUDE-ATTEMPT, ViT-H checkpoint (absolute position embedding for a 32 x 24 grid): the embedding of a crop
+    # ViT-H checkpoint (absolute position embedding for a 32 x 24 grid): the embedding of a crop
     # with a smaller grid. "": resampled bicubically to the crop's grid (upstream's get_abs_pos). "window_h": the
     # hand crops take the centred window of the checkpoint's grid instead, so that neighbouring tokens keep the
     # embedding differences the encoder was trained with (a 2.7x resampling leaves 192 px hand crops unusable
-    # without training: EHF hands 11.08 against 10.57, STATUS 5h). "window": every region. "aa": resampled with
+    # without training: EHF hands 11.08 against 10.57). "window": every region. "aa": resampled with
     # anti-aliasing.
     vit_pos: str = ""
 
@@ -392,7 +392,7 @@ class FoveaWholeBody(nn.Module):
             with torch.no_grad():
                 self.rot_head[2].bias.copy_(torch.tensor([1.0, 0, 0, 0, 1.0, 0] * 2))  # identity
         self._slim_mhr = None  # optional SlimMHRKeypoints attached for exact fast intermediate decoder layers
-        self.fp32_autocast = False  # CLAUDE-ATTEMPT: DINOv3 weights kept in fp32 (training); blocks run in bf16 autocast
+        self.fp32_autocast = False  # DINOv3 weights kept in fp32 (training); blocks run in bf16 autocast
         self._capture_feats = False
         self._last_feats = None
 

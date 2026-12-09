@@ -1,6 +1,7 @@
 # weights and outputs never go into git
 checkpoints/
 outputs/
+.venv/
 *.pt
 *.pth
 *.ckpt

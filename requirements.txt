@@ -14,3 +14,4 @@ pytorch-lightning
 roma
 braceexpand
 termcolor         # imported by the DINOv3 model code that torch.hub fetches
+huggingface_hub>=0.34   # the hf command that downloads the checkpoints
