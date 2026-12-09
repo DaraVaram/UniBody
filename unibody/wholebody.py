@@ -183,7 +183,7 @@ def merged_forward(model, batch, body_idx, hand_idx, hp: HandPath, hand_owner=No
     else:
         mid = None
         if nb:
-            ctl = getattr(m, "kac_ctl", None)
+            ctl = getattr(m, "backbone_ctl", None)
             if hp.mode == "roi" and hp.roi_mid and nh:
                 ctl.capture = ctl.capture | {hp.roi_mid}
             emb_b = m.backbone(x[body_idx].type(dt), extra_embed=None).type(x.dtype)
@@ -283,7 +283,7 @@ def backbone_tokens(mode, r=512, n_hands=2):
 def hand_metrics(kp_s, kp_t):
     """kp_* [B, 70, 3] in mm (any common origin). Per-sample wrist-relative MPJPE and PA-MPJPE over the 21 keypoints
     of each hand, averaged over both hands, plus per-hand values."""
-    from kac.metrics import joint_err, procrustes_align
+    from unibody.metrics import joint_err, procrustes_align  # not in this release
 
     out = {}
     for name, ids in (("r", RHAND), ("l", LHAND)):

@@ -1,7 +1,9 @@
-"""SAM 3D Body plumbing for UniBody (research code, carried over from the paper's experiments).
+"""UniBody: whole-body 3D human mesh recovery (body and hands) with one decoder, distilled from Fast SAM 3D Body.
 
-Importing this package sets the Fast SAM 3D Body inference flags (the "Fast 3DB" setting of the paper's
-run_demo.sh) and puts the upstream repo on sys.path. Import it before anything from `sam_3d_body`.
+    from unibody import UniBody, default_K, detect_people
+
+Importing the package sets the Fast SAM 3D Body inference flags (the "Fast 3DB" setting of the paper's
+run_demo.sh) and puts the bundled upstream code on sys.path. Import it before anything from `sam_3d_body`.
 """
 import os
 import sys
@@ -35,8 +37,9 @@ FAST3DB_ENV = dict(
 for _k, _v in FAST3DB_ENV.items():
     os.environ.setdefault(_k, _v)
 
-# Containers often report every host CPU: cap the BLAS threads (override with KAC_THREADS).
-_nthreads = os.environ.get("KAC_THREADS", "4")
+# Containers often report every host CPU: cap the BLAS threads (override with UNIBODY_THREADS; KAC_THREADS, the
+# research code's name for it, still works).
+_nthreads = os.environ.get("UNIBODY_THREADS") or os.environ.get("KAC_THREADS", "4")
 for _k in ("OMP_NUM_THREADS", "MKL_NUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(_k, _nthreads)
 
@@ -46,3 +49,8 @@ if REPO not in sys.path:
 import warnings  # noqa: E402
 
 warnings.filterwarnings("ignore")
+
+# The public API. Imported after the flags above; nothing from sam_3d_body is imported until a model is built.
+from unibody.predict import UniBody, default_K, detect_people  # noqa: E402
+
+__all__ = ["UniBody", "default_K", "detect_people"]

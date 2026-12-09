@@ -1,7 +1,7 @@
 """Load Fast SAM 3D Body and run its body branch on pre-cropped 3DPW samples.
 
 - `load_model`: the released SAM 3D Body (DINOv3 ViT-H+/16 backbone in bf16, decoders/heads in fp32) with the
-  Fast 3DB inference flags from `kac/__init__.py`.
+  Fast 3DB inference flags from `unibody/__init__.py`.
 - `BackboneCtl`: replaces the DINOv3 forward with an identical re-implementation that can also (a) capture the
   residual stream entering chosen blocks (for gradients), (b) compute attention scores at a block, and
   (c) drop patch tokens before a block (token pruning; dropped tokens keep their features from that point).
@@ -14,8 +14,8 @@ from typing import Callable, Dict, Optional
 
 import torch
 
-import kac  # noqa: F401  (sets env + sys.path)
-from kac import CKPT
+import unibody  # noqa: F401  (sets env + sys.path)
+from unibody import CKPT
 
 QUIET_MODULES = [
     "sam_3d_body.models.meta_arch.sam3d_body",
@@ -88,7 +88,7 @@ def load_model(device: str = "cuda"):
 
     if device == "cpu":
         cpu_shim()
-    if kac.BASE != "dinov3":
+    if unibody.BASE != "dinov3":
         _vit_attention_shim()
     # upstream prints while it builds; a buffer, not None: torch.hub writes to sys.stdout when it downloads
     # the DINOv3 code on a machine that has no cached copy
@@ -101,7 +101,7 @@ def load_model(device: str = "cuda"):
     for p in model.parameters():
         p.requires_grad_(False)
     # hooks into the DINOv3 forward (block skipping, token pruning / merging); the ViT-H checkpoint is run as it is
-    model.kac_ctl = BackboneCtl(model.backbone) if not is_abs_vit(model) else None
+    model.backbone_ctl = BackboneCtl(model.backbone) if not is_abs_vit(model) else None
     return model, cfg
 
 

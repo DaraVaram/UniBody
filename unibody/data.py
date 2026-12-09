@@ -99,9 +99,10 @@ def skeleton_keep(kps17, box, cx, cy, s, G, K, min_conf=0.3, ss=4, mode="skeleto
     return np.sort(np.argsort(cell, kind="stable")[:K]).astype(np.int64)
 
 
-# FHMR_MAX_SS=1 (environment): plain bilinear down-sampling, exactly as upstream's pre-processing does it, instead
-# of the area average. A test switch; UniBody was trained with the default.
-MAX_SS = int(os.environ.get("FHMR_MAX_SS", "8"))
+# UNIBODY_MAX_SS=1 (environment; FHMR_MAX_SS, the research code's name for it, still works): plain bilinear
+# down-sampling, exactly as upstream's pre-processing does it, instead of the area average. A test switch; UniBody
+# was trained with the default.
+MAX_SS = int(os.environ.get("UNIBODY_MAX_SS") or os.environ.get("FHMR_MAX_SS", "8"))
 
 
 def crop_square(img, cx, cy, s, r, mirror=False, max_ss=None):

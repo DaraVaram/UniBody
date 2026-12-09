@@ -20,9 +20,9 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-import kac
-from kac.model import encoder_of, is_abs_vit
-from kac.wholebody import LHAND, RHAND, LoRA, add_lora
+import unibody
+from unibody.model import encoder_of, is_abs_vit
+from unibody.wholebody import LHAND, RHAND, LoRA, add_lora
 
 STUDENT_BACKBONES = {
     "dinov2_vitb14": "vit_base_patch14_reg4_dinov2.lvd142m",
@@ -43,7 +43,7 @@ def swap_student_backbone(
         return model
     if backbone_name not in STUDENT_BACKBONES:
         raise ValueError(f"Unknown backbone_name={backbone_name}; expected one of {list(STUDENT_BACKBONES)}")
-    ext_pkgs = f"{kac.ROOT}/external/ext_pkgs"
+    ext_pkgs = f"{unibody.ROOT}/external/ext_pkgs"
     if ext_pkgs not in sys.path:
         sys.path.append(ext_pkgs)
     import timm
@@ -51,7 +51,7 @@ def swap_student_backbone(
     timm_name = STUDENT_BACKBONES[backbone_name]
     enc = timm.create_model(timm_name, pretrained=False, dynamic_img_size=True, drop_path_rate=drop_path_rate)
     if load_pretrained:
-        ckpt_p = f"{kac.ROOT}/checkpoints/dinov2_student/{timm_name}.pt"
+        ckpt_p = f"{unibody.ROOT}/checkpoints/dinov2_student/{timm_name}.pt"
         sd = torch.load(ckpt_p, map_location="cpu", weights_only=True)
         enc.load_state_dict(sd, strict=True)
     enc = enc.to(device=device, dtype=(model.backbone_dtype if cast_bf16 else torch.float32))
@@ -60,7 +60,7 @@ def swap_student_backbone(
     model.backbone.patch_size = 14
     model.backbone._is_timm_dinov2 = True
     model.backbone._forward_impl = None  # release BackboneCtl bound method holding old DINOv3-H+ (~1.68 GB VRAM!)
-    model.kac_ctl = None
+    model.backbone_ctl = None
     return model
 
 
@@ -116,7 +116,7 @@ class FoveaConfig:
     #   rope_mode "local": every region uses its own [0, 1]^2 grid instead of its position in the body-crop frame.
     enc_isolated: bool = False
     # A hand fovea is left empty where the teacher's hand decoder cannot be used (crop of at most
-    # 64 px, or no wrist detection); see fhmr.data.hand_eligible. Applied where the crops are cut (build_sample).
+    # 64 px, or no wrist detection); see unibody.data.hand_eligible. Applied where the crops are cut (build_sample).
     fovea_gate: bool = False
     # The output head mirrors the structure of the teacher's output. The teacher's result holds, per
     # hand, either its hand decoder's estimate or its body decoder's, chosen by its fusion. With hand_fusion the
@@ -134,7 +134,7 @@ class FoveaConfig:
     # head's. False: a separate small MLP on the pose token predicts the rotation (6D), starting from the identity.
     hand_rot_fk: bool = False
     # Sparse body crop. k_body > 0: of the body crop's (r_body / 16)^2 tokens only the k_body
-    # closest to the detector's skeleton enter the encoder and the decoder (fhmr.data.skeleton_keep; indices arrive
+    # closest to the detector's skeleton enter the encoder and the decoder (unibody.data.skeleton_keep; indices arrive
     # as batch["keep"]). The kept tokens keep their grid positions (RoPE, decoder position encoding, rays).
     # keep_mode: skeleton (the method) | box | random (controls).
     k_body: int = 0
@@ -155,12 +155,12 @@ class FoveaConfig:
     # hand scale), which are fused into the body pass's skeleton as the teacher fuses its hand decoder's hands.
     two_stream: bool = False
     # (With hand_fusion.) "learned" = the gate network decides per hand; "eligible" = every hand
-    # whose crop is usable (fhmr.data.hand_eligible, the teacher's input-side rule) takes the hand estimate.
+    # whose crop is usable (unibody.data.hand_eligible, the teacher's input-side rule) takes the hand estimate.
     gate_mode: str = "learned"
     shared_head: bool = False  # two_stream: the hand pass is read by the body head (no separate hand head)
-    # How the crops the model was trained on are down-sampled (fhmr.data.crop_square). 0: the
+    # How the crops the model was trained on are down-sampled (unibody.data.crop_square). 0: the
     # default (area average over the source footprint); 1: plain bilinear, exactly upstream's pre-processing.
-    # The evaluation cuts its crops the same way (fhmr.predict.Student).
+    # The evaluation cuts its crops the same way (unibody.predict.UniBody).
     max_ss: int = 0
     # ViT-H checkpoint (absolute position embedding for a 32 x 24 grid): the embedding of a crop
     # with a smaller grid. "": resampled bicubically to the crop's grid (upstream's get_abs_pos). "window_h": the
@@ -475,7 +475,7 @@ class FoveaWholeBody(nn.Module):
         return fb, fl, fr
 
     def enable_slim_mhr(self, model):
-        from kac.slim_mhr import SlimMHRKeypoints
+        from unibody.slim_mhr import SlimMHRKeypoints
 
         self._slim_mhr = SlimMHRKeypoints(model.head_pose).to(next(model.head_pose.parameters()).device)
         return self._slim_mhr
@@ -603,7 +603,9 @@ class FoveaWholeBody(nn.Module):
         dt = model.backbone_dtype
         H0, W0 = bb.patch_embed.patch_shape
 
-        pos_mode = getattr(self.cfg, "vit_pos", "") or os.environ.get("FHMR_VIT_POS", "")  # env: diagnostics only
+        # env, diagnostics only: UNIBODY_VIT_POS (or FHMR_VIT_POS, the research code's name for it)
+        pos_mode = (getattr(self.cfg, "vit_pos", "") or os.environ.get("UNIBODY_VIT_POS")
+                    or os.environ.get("FHMR_VIT_POS", ""))
         assert pos_mode in ("", "aa", "window", "window_h"), pos_mode
 
         def run(x, region, hand=False):  # region [n]: index of each sample's (zero-initialised) region embedding
@@ -643,7 +645,7 @@ class FoveaWholeBody(nn.Module):
 
     def _encode_tome(self, model, x_body: torch.Tensor) -> torch.Tensor:
         """The body crop through the encoder with token merging (cfg.tome_r); returns the full [B, C, H, W] map."""
-        from kac.tome import ToMeCtl
+        from unibody.tome import ToMeCtl  # not in this release (see tome_r)
 
         assert self.cfg.k_body == 0 and not self.cfg.parsed_skip_blocks(), "tome_r: neither k_body nor skip_blocks"
         ctl = getattr(self, "_tome", None)
@@ -1013,7 +1015,7 @@ class FoveaWholeBody(nn.Module):
             if stream == "hand" and layer_idx == last_dec_layer:
                 self._x_hand = pose_token
             if slim_mhr is not None and (layer_idx < last_dec_layer or stream == "hand"):
-                from kac.slim_mhr import head_pose_slim_forward
+                from unibody.slim_mhr import head_pose_slim_forward
 
                 pose_output = head_pose_slim_forward(model.head_pose, slim_mhr, pose_token, prev_pose)
             elif self.cfg.hand_fusion and layer_idx == last_dec_layer and stream == "body":
@@ -1183,7 +1185,7 @@ def head_pose_fused_forward(head_pose, hand_head, gate_head, x, init_estimate=No
     come from the hand head if either hand is accepted. This is what upstream's fusion does with its two decoders.
       hand_accept [B, 2] (left, right): the teacher's decisions, given during training (teacher forcing);
                                         None -> the student's own gate decides.
-      hand_ok     [B, 2]: hands whose crop the teacher's hand decoder can use (fhmr.data.hand_eligible); the
+      hand_ok     [B, 2]: hands whose crop the teacher's hand decoder can use (unibody.data.hand_eligible); the
                           others are never accepted, exactly as in the teacher (its size criterion).
       ik          : the hand head does not supply wrist angles but each hand's global rotation, which is what the
                     teacher takes from its hand decoder; the wrist angles are then solved against the body head's
@@ -1423,10 +1425,9 @@ def load_fovea_ckpt(model, path: str, device: str = "cuda", merge_lora: bool = F
     cfg = FoveaConfig(**ck["cfg"])
     if cfg.backbone_name in STUDENT_BACKBONES:
         swap_student_backbone(model, cfg.backbone_name, device=device, load_pretrained=False, cast_bf16=True)
-    else:  # one process works with one released checkpoint (kac.BASE)
-        assert cfg.backbone_name == kac.BACKBONE, (
-            f"{path} was trained from the {cfg.backbone_name} checkpoint, this process loaded {kac.BACKBONE}: "
-            f"run with FHMR_BASE={'vith' if cfg.backbone_name == 'vit_hmr_512_384' else 'dinov3'}")
+    else:  # this code loads one SAM 3D Body checkpoint (unibody.BACKBONE)
+        assert cfg.backbone_name == unibody.BACKBONE, (
+            f"{path} was trained from the {cfg.backbone_name} checkpoint; this code loads {unibody.BACKBONE} only")
     if cfg.dec_layers < len(model.decoder.layers):
         prune_decoder_layers(model, cfg.dec_layers, first=cfg.dec_first)
     if "backbone_sd" in ck:

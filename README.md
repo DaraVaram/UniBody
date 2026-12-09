@@ -193,21 +193,19 @@ the setting of the paper's timings (the first calls then take about a minute). `
 ### Python
 
 Run from the repository root. Any person detector works: UniBody needs a box and the COCO-17 keypoints for each
-person, and uses the wrists to place the hand crops. Here the demo's YOLO11 provides them:
+person, and uses the wrists to place the hand crops. Here `detect_people`, the demo's YOLO11, provides them:
 
 ```python
 import cv2
 import torch
 
-import kac  # sets SAM 3D Body's inference flags; import it before anything from sam_3d_body
-from demo import default_K, detect
-from fhmr.predict import Student
+from unibody import UniBody, default_K, detect_people  # sets SAM 3D Body's inference flags: import before sam_3d_body
 
 img_bgr = cv2.imread("assets/examples/skateboard.jpg")
 img_rgb = img_bgr[:, :, ::-1].copy()
-boxes, kps17 = detect(img_bgr, "checkpoints/yolo11m-pose.pt", conf=0.5, device="cuda")  # [N, 4], [N, 17, 3]
+boxes, kps17 = detect_people(img_bgr, "checkpoints/yolo11m-pose.pt", conf=0.5, device="cuda")  # [N, 4], [N, 17, 3]
 
-model = Student("checkpoints/unibody.pt", dev="cuda", pair_hands=True)
+model = UniBody("checkpoints/unibody.pt", dev="cuda", pair_hands=True)
 with torch.inference_mode():
     out = model(img_rgb, boxes, kps17, default_K(img_rgb.shape[1], img_rgb.shape[0]))
 verts = out["pred_vertices"] + out["pred_cam_t"][:, None]  # [N, 18439, 3], camera space, meters
@@ -220,15 +218,20 @@ faces = model.model.head_pose.faces                         # MHR triangles
 
 ```
 demo.py                         # the demo above
-fhmr/                           # the crops UniBody reads (data.py) and the model wrapper (predict.py)
-kac/                            # loading SAM 3D Body and UniBody's weights, the single-decoder model (fovea.py),
-                                #   the slimmed MHR head and the mesh renderer
+unibody/                        # the package: from unibody import UniBody, default_K, detect_people
+├── predict.py                  #   UniBody (the model wrapper), detect_people (YOLO11 pose) and default_K
+├── data.py                     #   the crops UniBody reads: a body crop and two hand crops per person
+├── fovea.py                    #   the single-decoder model and the loader of UniBody's weights
+├── model.py                    #   loading SAM 3D Body, on top of which UniBody's weights load
+├── slim_mhr.py                 #   the MHR body model reduced to its 70 keypoints, for the intermediate layers
+├── wholebody.py                #   hand keypoint indices and LoRA layers
+└── mesh_render.py              #   the mesh renderer of the demo's overlay
 third_party/Fast-SAM-3D-Body/   # the sam_3d_body package of Fast SAM 3D Body, unchanged
 assets/                         # the figures of this page and two example photos
 ```
 
-`kac/` and `fhmr/` are the research code the paper's results come from, trimmed to inference. Some options in them
-were only used in training and ablations.
+`unibody/` is the research code the paper's results come from, trimmed to inference. Some options in it were only
+used in training and ablations.
 
 ## Citation
 
@@ -273,7 +276,7 @@ If you use UniBody, please cite the paper:
   [SAM License](third_party/Fast-SAM-3D-Body/LICENSE-SAM), on [Hugging Face](https://huggingface.co/DaraV/UniBody).
 - **`third_party/Fast-SAM-3D-Body/`.** Meta's SAM 3D Body code, under the SAM License (`LICENSE-SAM`), with Fast SAM
   3D Body's changes under the MIT License (`LICENSE`).
-- **`demo.py`, `kac/`, `fhmr/`.** The license for this code will be added with the public release.
+- **`demo.py`, `unibody/`.** The license for this code will be added with the public release.
 - **Used at run time, under their own licenses.** The [DINOv3](https://github.com/facebookresearch/dinov3) model code
   that `torch.hub` fetches (DINOv3 License) and the [YOLO11](https://github.com/ultralytics/ultralytics) person
   detector (`ultralytics`, AGPL-3.0).
