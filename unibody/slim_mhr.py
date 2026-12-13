@@ -116,6 +116,8 @@ class SlimMHRKeypoints(nn.Module):
         return kp70
 
 
+# Adapted from MHRHead.forward in Meta's SAM 3D Body (Copyright (c) Meta Platforms, Inc. and affiliates).
+# This function is under the SAM License (third_party/Fast-SAM-3D-Body/LICENSE-SAM), not the MIT License.
 def head_pose_slim_forward(head_pose, slim_mhr: SlimMHRKeypoints, x: torch.Tensor, init_estimate=None) -> dict:
     """Exact keypoint-only drop-in for MHRHead.forward on intermediate decoder layers (layer_idx < last)."""
     from sam_3d_body.models.modules import rot6d_to_rotmat

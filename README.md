@@ -16,14 +16,10 @@ Embedded Systems Laboratory (ESL), École Polytechnique Fédérale de Lausanne (
   <a href="https://huggingface.co/DaraV/UniBody">
     <img src="https://img.shields.io/badge/Model-Hugging_Face-FFD21E?style=for-the-badge&logo=huggingface&logoColor=white" alt="Model on Hugging Face">
   </a>
-  &nbsp;
-  <a href="https://huggingface.co/spaces/DaraV/UniBody">
-    <img src="https://img.shields.io/badge/Demo-Space-FFD21E?style=for-the-badge&logo=huggingface&logoColor=white" alt="Demo on Hugging Face">
-  </a>
 </p>
 
 > [!NOTE]
-> Pre-release: the paper, the project page, the model and the demo go live with the public release.
+> Pre-release: the paper, the project page and the model go live with the public release.
 
 <p align="center">
   <img src="assets/teaser.gif" width="100%" alt="The same photo processed by SMPLer-X-B, SAM 3D Body, Fast SAM 3D Body and UniBody: a time bar fills at each method's speed, then each 3D body and hand reconstruction appears. UniBody takes 58 ms per person, against 106 ms for Fast SAM 3D Body and 490 ms for SAM 3D Body.">
@@ -84,10 +80,10 @@ On all 20 metrics of the paper, UniBody beats its teacher or matches it within a
 |---|---:|---:|---:|
 | Vision tokens per person | 3,072 | 3,072 | **984** |
 | TFLOPs per person | 5.85 | 5.81 | **1.82** |
-| Time, 1 person (ms) | 576 | 111 | **65** |
-| Time, 4 people (ms) | 772 | 229 | **95** |
-| Time, 16 people (ms) | 1,629 | 676 | **216** |
-| Time, 64 people (ms) | 4,995 | 2,508 | **707** |
+| Time, 1 person (ms) | 507 | 101 | **57** |
+| Time, 4 people (ms) | 718 | 217 | **89** |
+| Time, 16 people (ms) | 1,578 | 675 | **209** |
+| Time, 64 people (ms) | 4,983 | 2,521 | **705** |
 | Peak memory, 64 people (GB) | 10.1 | 12.5 | **5.8** |
 
 SAM 3D Body runs as released, the other two compiled in bf16 (for UniBody, the demo's `--fast`).
@@ -217,6 +213,7 @@ faces = model.model.head_pose.faces                         # MHR triangles
 ### Repository Layout
 
 ```
+LICENSE                         # MIT, for demo.py and unibody/ (see License below)
 demo.py                         # the demo above
 unibody/                        # the package: from unibody import UniBody, default_K, detect_people
 ├── predict.py                  #   UniBody (the model wrapper), detect_people (YOLO11 pose) and default_K
@@ -272,14 +269,26 @@ If you use UniBody, please cite the paper:
 
 ## License
 
-- **Weights.** UniBody's weights derive from SAM 3D Body's and are released under the same
-  [SAM License](third_party/Fast-SAM-3D-Body/LICENSE-SAM), on [Hugging Face](https://huggingface.co/DaraV/UniBody).
-- **`third_party/Fast-SAM-3D-Body/`.** Meta's SAM 3D Body code, under the SAM License (`LICENSE-SAM`), with Fast SAM
-  3D Body's changes under the MIT License (`LICENSE`).
-- **`demo.py`, `unibody/`.** The license for this code will be added with the public release.
+- **Code.** `demo.py` and `unibody/` are under the [MIT License](LICENSE), except two functions adapted from Meta's
+  SAM 3D Body code, which stay under the SAM License and are marked in the code: `_run_unified_body_decoder` in
+  `unibody/fovea.py` and `head_pose_slim_forward` in `unibody/slim_mhr.py`. The MIT License covers neither the
+  weights nor `third_party/`.
+- **Weights.** UniBody's weights, DINOv3 encoder included, are fine-tuned from Meta's SAM 3D Body checkpoint and are
+  released under the same [SAM License](third_party/Fast-SAM-3D-Body/LICENSE-SAM), on
+  [Hugging Face](https://huggingface.co/DaraV/UniBody). Anyone who redistributes them, or a model derived from them,
+  must do so under the SAM License with a copy of it, and its Section 1.b.v applies to every use: "You agree not to
+  use, or permit others to use, SAM Materials for any activities subject to the International Traffic in Arms
+  Regulations (ITAR) or end uses prohibited by Trade Controls, including those related to military or warfare
+  purposes, nuclear industries or applications, espionage, or the development or use of guns or illegal weapons."
+- **`third_party/Fast-SAM-3D-Body/`.** The `sam_3d_body` package of
+  [Fast SAM 3D Body](https://github.com/yangtiming/Fast-SAM-3D-Body), copied unchanged (commit `d72aa36`): Meta's SAM
+  3D Body code, under the SAM License (`LICENSE-SAM`), with Fast SAM 3D Body's changes under the MIT License
+  (`LICENSE`).
 - **Used at run time, under their own licenses.** The [DINOv3](https://github.com/facebookresearch/dinov3) model code
   that `torch.hub` fetches (DINOv3 License) and the [YOLO11](https://github.com/ultralytics/ultralytics) person
-  detector (`ultralytics`, AGPL-3.0).
+  detector (`ultralytics`, AGPL-3.0), which you install yourself: this repository neither includes nor modifies it.
+  Check Ultralytics' terms before using it in a product or service; any detector that gives a box and the COCO-17
+  keypoints per person can replace it.
 - **Example photos.** From COCO val2017 (Lin et al., 2014), under their Flickr licenses:
   `skateboard.jpg` is image 199055 ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)) and `rugby.jpg` is
   image 142238 ([CC BY-NC 2.0](https://creativecommons.org/licenses/by-nc/2.0/)).

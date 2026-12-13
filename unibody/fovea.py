@@ -903,6 +903,8 @@ class FoveaWholeBody(nn.Module):
             return_all=return_all,
         )
 
+    # Adapted from SAM3DBody.forward_decoder in Meta's SAM 3D Body (Copyright (c) Meta Platforms, Inc. and affiliates).
+    # This method is under the SAM License (third_party/Fast-SAM-3D-Body/LICENSE-SAM), not the MIT License.
     def _run_unified_body_decoder(
         self,
         model,
