@@ -25,38 +25,39 @@ Embedded Systems Laboratory (ESL), École Polytechnique Fédérale de Lausanne (
   <img src="assets/teaser.gif" width="100%" alt="The same photo processed by SMPLer-X-B, SAM 3D Body, Fast SAM 3D Body and UniBody: a time bar fills at each method's speed, then each 3D body and hand reconstruction appears. UniBody takes 58 ms per person, against 106 ms for Fast SAM 3D Body and 490 ms for SAM 3D Body.">
 </p>
 
-> **One photo, four pipelines.** Each method's time per person on one A100 GPU, and its hand error over the whole
-> COCO-WholeBody benchmark. UniBody takes 58 ms per person, against 106 ms for its teacher, Fast SAM 3D Body, and
-> 490 ms for SAM 3D Body, with a lower hand error than both. SMPLer-X-B is faster, at more than twice the hand error.
-> Replayed 16× slower than real time.
+> **One photo, four pipelines.** Each method's time per person on one A100 GPU, as released, and its hand error over
+> the whole COCO-WholeBody benchmark. UniBody takes 58 ms per person, against 106 ms for its teacher, Fast SAM 3D
+> Body, and 490 ms for SAM 3D Body, with a lower hand error than both. SMPLer-X-B is faster, at more than twice the
+> hand error. Replayed 16× slower than real time.
 
 ## Abstract
 
 Whole-body 3D human mesh recovery pipelines such as SAM 3D Body have set a strong standard for accurate 3D
 reconstruction from a single image. Their accelerated successors have aimed at speeding up this reconstruction without
-sacrificing accuracy, however, they remain architecturally bottlenecked: by decoupling body and hand estimation, these
+sacrificing accuracy. However, they remain architecturally bottlenecked: by decoupling body and hand estimation, these
 methods encode two high-resolution hand crops per person, decode them separately, and then combine their outputs
-through heuristic functions. This per-person branching limits not only the throughput, but also scaling to
+through heuristic functions. This per-person branching limits not only the throughput, but also the scaling to
 multi-person scenes. We present **UniBody**, a unified, single-decoder design that discards the separate hand decoder
 and heuristic fusion, feeding tokens from one body crop and two low-resolution hand crops directly into the body
-decoder. UniBody distills from Fast SAM 3D Body on unlabeled images, reading around a third of the vision tokens, while
-outperforming or matching the teacher within a margin on all metrics and benchmarks. We demonstrate that
-single-decoder unification enables aggressive token reductions: UniBody runs **1.8×** faster than Fast SAM 3D Body for
-one person and **3.1×** for 16 (**8.9×** and **7.5×** faster than SAM 3D Body). It also needs **2.3×** less GPU energy
-per image than its teacher for one person and **3.3×** for 16, exceeding the corresponding speedups. No baseline we
-evaluate is both more energy-efficient and more accurate.
+decoder. UniBody is distilled from Fast SAM 3D Body on unlabeled images and reads around a third of the vision tokens,
+while outperforming or matching its teacher within a small pre-defined margin on all metrics and benchmarks. We
+demonstrate that single-decoder unification enables aggressive token reductions: UniBody runs **1.8×** faster than
+Fast SAM 3D Body for one person and **3.1×** for 16 (**8.9×** and **7.5×** faster than SAM 3D Body). It also needs
+**2.3×** less GPU energy per frame than its teacher for one person and **3.3×** for 16, exceeding the corresponding
+speedups, and it processes four people for about the energy that its teacher spends on one. No baseline we evaluate is
+both more energy-efficient and more accurate.
 
 <p align="center">
   <img src="assets/method.png" width="100%" alt="(a) Fast SAM 3D Body: three 512 px crops, 3,072 vision tokens, a body decoder, a hand decoder and a wrist-fusion step. (b) UniBody: a 448 px body crop and two 160 px hand crops, 984 tokens, one decoder, trained by self-distillation on unlabeled images. (c) Latency and accuracy against throughput.">
 </p>
 
-> **(a)** Fast SAM 3D Body encodes a 512² body crop and two 512² hand crops (3,072 vision tokens), running separate
-> decoders for the body and hands and finally merging their outputs with a heuristic wrist-fusion step. **(b)** Our
-> model encodes a 448² body crop and two 160² hand crops (984 tokens). We keep only the body decoder to predict the
-> whole body, including the hands, training through self-distillation from **(a)** on unlabeled images. **(c)** On an
-> A100, UniBody is 1.8× faster than Fast SAM 3D Body for one person and 3.1× for 16 (top). At about the same EHF
-> error, it reaches a higher throughput than the pipeline at any crop size, and than the two-decoder pipeline given
-> UniBody's crops, before or after the same fine-tuning (bottom).
+> **(a)** Fast SAM 3D Body encodes a 512² body crop and two 512² hand crops (3,072 tokens), running separate decoders
+> for the body and hands and merging their outputs with a heuristic wrist-fusion step. **(b)** Our model encodes a 448²
+> body crop and two 160² hand crops (984 tokens). We keep only the body decoder to predict the whole body, including
+> the hands, training through self-distillation from **(a)** on unlabeled images. **(c)** On an A100, UniBody is 1.8×
+> faster than Fast SAM 3D Body for one person and 3.1× for 16 (top). At about the same error on the EHF dataset, it
+> reaches a higher throughput than the pipeline at any crop size, and than the two-decoder pipeline given UniBody's
+> crops, before or after the same fine-tuning (bottom).
 
 ## Results
 
@@ -73,8 +74,9 @@ All numbers are from the paper, with SAM 3D Body's DINOv3 checkpoint. Times are 
 | COCO-WholeBody | Hand NME (%) ↓ | 31.89 | **29.33** |
 | COCO-WholeBody | Body PCK@0.05 (%) ↑ | 82.27 | **82.59** |
 
-On all 20 metrics of the paper, UniBody beats its teacher or matches it within a margin fixed before the evaluation
-(1 mm for 3D errors, 0.5 points for 2D metrics, 0.5 m/s² for acceleration).
+On all 20 metrics of the paper, UniBody beats its teacher or matches it within a margin fixed before the evaluation:
+the paired 95% bootstrap interval of the difference contains zero, or the difference is below 1 mm for 3D errors,
+0.5 points for 2D metrics or 0.5 m/s² for acceleration.
 
 | Cost | SAM 3D Body | Fast SAM 3D Body | UniBody |
 |---|---:|---:|---:|
@@ -86,16 +88,19 @@ On all 20 metrics of the paper, UniBody beats its teacher or matches it within a
 | Time, 64 people (ms) | 4,983 | 2,521 | **705** |
 | Peak memory, 64 people (GB) | 10.1 | 12.5 | **5.8** |
 
-SAM 3D Body runs as released, the other two compiled in bf16 (for UniBody, the demo's `--fast`).
+SAM 3D Body runs as released, the other two compiled in bf16 (for UniBody, the demo's `--fast`). These are the paper's
+Table II times: one image, with all its people in one call. The per-person times of the animation at the top (490, 106
+and 58 ms) come from its comparison of every method as released (Table III).
 
 <p align="center">
-  <img src="assets/crowd.gif" width="100%" alt="A rugby line-out photo with 1, then 4, then 16 people, reconstructed by SAM 3D Body, Fast SAM 3D Body and UniBody, with the time per image. At 16 people, UniBody takes 209 ms against 654 ms for Fast SAM 3D Body and 1,578 ms for SAM 3D Body, at the same average error.">
+  <img src="assets/crowd.gif" width="100%" alt="A rugby line-out photo with 1, then 4, then 16 people, reconstructed by SAM 3D Body, Fast SAM 3D Body and UniBody, with the time per image. At 16 people, UniBody takes 209 ms against 675 ms for Fast SAM 3D Body and 1,578 ms for SAM 3D Body, at the same average error.">
 </p>
 
-> **The bigger the crowd, the bigger the gain.** A rugby line-out with 1, 4 and 16 people, everyone in one call on one
-> A100 GPU (person detection not included), replayed 8× slower. The average error is the 2D body keypoint error, in
-> percent of each person's box, over the people COCO-WholeBody annotates. UniBody's stays within 0.2 points of the
-> other two at every crowd size, while its lead in time grows with the crowd.
+> **The bigger the crowd, the bigger the gain.** A rugby line-out with 1, 4 and 16 people, everyone in one call. The
+> times are the paper's benchmark for that many people (Table II: one A100 GPU, person detection not included),
+> replayed 8× slower. The average error is the 2D body keypoint error, in percent of each person's box, over the people
+> COCO-WholeBody annotates in this photo. UniBody's stays within 0.2 points of the other two at every crowd size, while
+> its lead in time grows with the crowd.
 
 <p align="center">
   <img src="assets/tradeoff.gif" width="100%" alt="Error against time per person on an A100, each method as released, where every point is that method's own 3D reconstruction of the same photo, first the body on EMDB, then the hands on EHF. The region both faster and more accurate than UniBody is empty.">
@@ -273,13 +278,15 @@ If you use UniBody, please cite the paper:
   SAM 3D Body code, which stay under the SAM License and are marked in the code: `_run_unified_body_decoder` in
   `unibody/fovea.py` and `head_pose_slim_forward` in `unibody/slim_mhr.py`. The MIT License covers neither the
   weights nor `third_party/`.
-- **Weights.** UniBody's weights, DINOv3 encoder included, are fine-tuned from Meta's SAM 3D Body checkpoint and are
-  released under the same [SAM License](third_party/Fast-SAM-3D-Body/LICENSE-SAM), on
-  [Hugging Face](https://huggingface.co/DaraV/UniBody). Anyone who redistributes them, or a model derived from them,
-  must do so under the SAM License with a copy of it, and its Section 1.b.v applies to every use: "You agree not to
-  use, or permit others to use, SAM Materials for any activities subject to the International Traffic in Arms
-  Regulations (ITAR) or end uses prohibited by Trade Controls, including those related to military or warfare
-  purposes, nuclear industries or applications, espionage, or the development or use of guns or illegal weapons."
+- **Weights.** UniBody's weights are fine-tuned from Meta's SAM 3D Body checkpoint, whose encoder derives from Meta's
+  DINOv3. They are released on [Hugging Face](https://huggingface.co/DaraV/UniBody) under the same
+  [SAM License](third_party/Fast-SAM-3D-Body/LICENSE-SAM) and, for that reason, the
+  [DINOv3 License](https://github.com/facebookresearch/dinov3/blob/main/LICENSE.md), with a copy of each. Anyone who
+  redistributes them, or a model derived from them, must do so under both licenses with a copy of each. Section 1.b.v
+  of both applies to every use: "You agree not to use, or permit others to use, SAM Materials for any activities
+  subject to the International Traffic in Arms Regulations (ITAR) or end uses prohibited by Trade Controls, including
+  those related to military or warfare purposes, nuclear industries or applications, espionage, or the development or
+  use of guns or illegal weapons." (The DINOv3 License says "DINO Materials".)
 - **`third_party/Fast-SAM-3D-Body/`.** The `sam_3d_body` package of
   [Fast SAM 3D Body](https://github.com/yangtiming/Fast-SAM-3D-Body), copied unchanged (commit `d72aa36`): Meta's SAM
   3D Body code, under the SAM License (`LICENSE-SAM`), with Fast SAM 3D Body's changes under the MIT License
@@ -289,13 +296,26 @@ If you use UniBody, please cite the paper:
   detector (`ultralytics`, AGPL-3.0), which you install yourself: this repository neither includes nor modifies it.
   Check Ultralytics' terms before using it in a product or service; any detector that gives a box and the COCO-17
   keypoints per person can replace it.
-- **Example photos.** From COCO val2017 (Lin et al., 2014), under their Flickr licenses:
-  `skateboard.jpg` is image 199055 ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)) and `rugby.jpg` is
-  image 142238 ([CC BY-NC 2.0](https://creativecommons.org/licenses/by-nc/2.0/)).
+- **Photos.** From COCO val2017 (Lin et al., 2014), each under the Flickr license COCO records for it. The figures
+  and animations in `assets/` draw our reconstructions over them.
+  - `examples/skateboard.jpg` and the photo in `method.png`: image 199055,
+    ["Marty McFly from Back to the Future"](https://www.flickr.com/photos/popculturegeek/5134639056/) by Doug Kline
+    ([CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)).
+  - `examples/rugby.jpg`, `crowd.gif` and `demo_output.jpg`: image 142238,
+    ["Line-Out"](https://www.flickr.com/photos/russellede/5079131149/) by Russell Ede
+    ([CC BY-NC 2.0](https://creativecommons.org/licenses/by-nc/2.0/)).
+  - `teaser.gif` and `tradeoff.gif`: image 437351, ["AJ Woodworth"](https://www.flickr.com/photos/kk/2243101628/) by
+    Kris Krug ([CC BY-SA 2.0](https://creativecommons.org/licenses/by-sa/2.0/)). As the photo's license requires, these
+    two animations are under CC BY-SA 2.0 as well.
 
 ## Acknowledgements
 
 UniBody builds on [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) and
 [Fast SAM 3D Body](https://github.com/yangtiming/Fast-SAM-3D-Body), and reconstructs people with the
 [Momentum Human Rig](https://github.com/facebookresearch/MHR). We thank their authors for releasing their models and
-code, and the Research Computing Platform (RCP) at EPFL for the compute infrastructure.
+code, the Research Computing Platform (RCP) at EPFL for its service infrastructure, and the AIT Lab team at ETH Zürich
+for providing the EMDB dataset.
+
+This work has received funding from the Swiss State Secretariat for Education, Research and Innovation (SERI) under
+contract No. 24.00259, as part of STELEC (Sustainable Textile Electronics), which has received funding from the
+European Union's Horizon Europe research and innovation programme under grant agreement No. 101162257.
