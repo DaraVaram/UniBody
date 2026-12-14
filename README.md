@@ -4,7 +4,7 @@
 
 [Dara Varam](https://daravaram.github.io/), Taraneh Aminosharieh Najafi, David Atienza
 
-Embedded Systems Laboratory (ESL), École Polytechnique Fédérale de Lausanne (EPFL), Switzerland
+[Embedded Systems Laboratory (ESL)](https://www.epfl.ch/labs/esl/), École Polytechnique Fédérale de Lausanne (EPFL), Switzerland
 
 <p align="center">
   <img src="https://img.shields.io/badge/Paper-coming_soon-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white" alt="Paper: coming soon">
