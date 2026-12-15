@@ -1,0 +1,1555 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>UniBody: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body</title>
+<meta name="description" content="UniBody reconstructs whole-body 3D meshes, hands included, with a single decoder and a third of the vision tokens of SAM 3D Body. 1.8× to 3.1× faster than Fast SAM 3D Body, with no 3D labels. Code and model available.">
+<link rel="canonical" href="https://daravaram.github.io/unibody/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="UniBody: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body">
+<meta property="og:description" content="Whole-body 3D human meshes from one photo, with one decoder and a third of the vision tokens: 1.8× to 3.1× faster than Fast SAM 3D Body, 7.5× to 8.9× faster than SAM 3D Body. Code and model available.">
+<meta property="og:url" content="https://daravaram.github.io/unibody/">
+<meta property="og:image" content="https://daravaram.github.io/unibody/assets/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%236a1b9a'/%3E%3Cpath d='M9 8v9.5a7 7 0 0 0 14 0V8' fill='none' stroke='%23fff' stroke-width='3.6' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Serif:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<script>document.documentElement.classList.add("js");</script>
+<style>
+/* Layout and type follow the Mixed Signals page (daravaram.github.io/BioWSP): the EPFL/ESL pre-print style, a tinted
+   title box with the EPFL logo, sans-serif headings, serif body text, one 960px column and a sticky contents rail on
+   wide screens. The accent is UniBody's purple instead of EPFL red and teal: headings, links, tabs and the question
+   box. Only the EPFL and ESL logos keep their red.
+   Method colors follow the paper and its animations: UniBody in PCD purple #6A1B9A (tint #F3ECFA), SAM 3D Body tan,
+   Fast SAM 3D Body grey, the other methods in the colors of the paper's qualitative figures. */
+:root {
+  --bg: #ffffff; --surface: #ffffff; --box: #f3f2f2; --ink: #1f1c1b; --ink-2: #413d3a; --muted: #6e6966;
+  --rule: #e5e3e3; --rule-2: #cac7c7; --accent: #6a1b9a; --accent-ink: #5b1786; --accent-wash: #f3ecfa;
+  --head: #6a1b9a; --qb-edge: #6a1b9a; --qb: #f7f2fb;
+  --ours: #6a1b9a; --ours-ink: #5b1786; --ours-wash: #f3ecfa; --ours-edge: #9b6bc2;
+  --sam: #9f8262; --fast: #96989c; --track: #eeedec;
+  --grid: #ecebeb; --axis: #cac7c7;
+  --chip: #f1f0f0; --code: #f6f5f5; --tip: #1f1c1b; --tip-ink: #f3f2f2;
+  --f-display: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --f-body: "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --f-text: "IBM Plex Serif", Georgia, "Times New Roman", serif;
+  --f-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --col: 960px; --wide: 960px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 16px; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { background: var(--bg); color: var(--ink); font: 400 17px/1.65 var(--f-text); margin: 0;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.shell { max-width: var(--wide); margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-block: 28px 80px; }
+@media (min-width: 1180px) { .shell { max-width: calc(220px + 40px + var(--wide)); grid-template-columns: 220px minmax(0, 1fr); } }
+nav.toc { display: none; }
+@media (min-width: 1180px) {
+  nav.toc { display: block; position: sticky; top: calc(env(safe-area-inset-top, 0px) + 24px); align-self: start; max-height: calc(100vh - 48px); overflow: auto; font-size: 13.5px; }
+}
+nav.toc .toc-title { font: 600 11.5px/1 var(--f-body); letter-spacing: .09em; text-transform: uppercase; color: var(--muted); margin: 6px 0 12px; }
+nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+nav.toc a { display: block; color: var(--ink-2); text-decoration: none; padding: 4px 10px; border-left: 2px solid transparent; line-height: 1.35; }
+nav.toc a:hover { color: var(--ink); background: var(--chip); }
+nav.toc a.on { color: var(--accent-ink); border-left-color: var(--accent); font-weight: 500; }
+nav.toc .toc-links { margin: 22px 0 0; padding: 14px 10px 0; border-top: 1px solid var(--rule); display: grid; gap: 8px; }
+nav.toc .toc-links a { padding: 0; border: 0; display: flex; align-items: center; gap: 8px; color: var(--ink-2); }
+nav.toc .toc-links a:hover { background: none; color: var(--accent-ink); }
+nav.toc .toc-links svg, nav.toc .toc-links img { width: 16px; height: 16px; flex: none; }
+main { min-width: 0; }
+.col { max-width: var(--col); }
+h1, h2, h3, h4 { font-family: var(--f-display); font-weight: 700; text-wrap: balance; color: var(--head); }
+h1 { font-size: clamp(28px, 4.2vw, 40px); line-height: 1.18; margin: 0 0 14px; letter-spacing: -0.01em; color: var(--ink); }
+h2 { font-size: clamp(24px, 3vw, 30px); line-height: 1.2; margin: 0 0 10px; }
+h3 { font-size: 21px; line-height: 1.28; margin: 0 0 6px; }
+h4 { font: 700 15.5px/1.3 var(--f-body); margin: 26px 0 8px; letter-spacing: .01em; color: var(--head); }
+p { margin: 0 0 14px; }
+a { color: var(--accent); text-underline-offset: 2px; }
+.eyebrow { font: 700 12px/1.2 var(--f-body); letter-spacing: .1em; text-transform: uppercase; color: var(--muted); }
+nav.toc, table, figcaption, footer, .qb-title, .titlebox .tb-authors, .titlebox .tb-meta, .titlebox .tb-unitname,
+.seg, .stat, .idea, .use-card, .p-head, .hbars, .controls, .note, .tabs, .legend { font-family: var(--f-body); }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+code, .mono { font-family: var(--f-mono); font-size: .9em; }
+hr.part { border: 0; border-top: 1px solid var(--rule-2); margin: 64px 0 32px; }
+section.sub-sec { margin-top: 34px; }
+
+/* title box: after epflpreprint.cls (tinted, rounded box, sans title, authors, affiliation, serif abstract,
+   metadata rows bottom left, EPFL logo and unit name bottom right) */
+.titlebox { background: var(--box); border-radius: 13px; padding: clamp(20px, 3.4vw, 30px); max-width: var(--wide); margin: 0; }
+.titlebox h1 { margin-bottom: 12px; }
+.titlebox h1 .ub { color: var(--ours); }
+.titlebox .tb-authors { font-size: 17px; font-weight: 700; color: var(--ink); margin: 0 0 4px; }
+.titlebox .tb-authors a, .titlebox .tb-aff a { color: inherit; text-decoration: underline; text-decoration-color: var(--rule-2); text-decoration-thickness: 1px; }
+.titlebox .tb-authors a:hover, .titlebox .tb-aff a:hover { color: var(--accent); text-decoration-color: currentColor; }
+.titlebox .tb-authors sup, .titlebox .tb-aff sup { font-weight: 400; font-size: .7em; }
+.titlebox .tb-aff { font-size: 15px; color: var(--ink-2); margin: 0 0 20px; line-height: 1.45; }
+.titlebox .tb-abstract { color: var(--ink-2); font-size: 17px; line-height: 1.6; margin: 0 0 20px; }
+.titlebox .tb-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 18px 28px; }
+.titlebox .tb-meta { margin: 0; font-size: 14px; color: var(--ink-2); display: grid; gap: 3px; }
+.titlebox .tb-meta div { display: flex; gap: 6px; flex-wrap: wrap; }
+.titlebox .tb-meta dt { font-weight: 700; color: var(--ink); }
+.titlebox .tb-meta dd { margin: 0; }
+.titlebox .tb-lockup { display: inline-grid; gap: 9px; color: inherit; text-decoration: none; }
+.titlebox a.tb-lockup:hover .tb-unitname { color: var(--accent); text-decoration: underline; }
+.titlebox .tb-logos { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.titlebox .epfl-logo { height: 40px; width: auto; display: block; }
+.titlebox .tb-divider { width: 1px; height: 40px; background: rgba(65, 61, 58, .55); flex: none; }
+.titlebox .esl-icon { height: 40px; width: auto; display: block; }
+.titlebox .tb-unitname { font: 400 15px/1.2 var(--f-body); color: var(--ink-2); white-space: nowrap; }
+
+/* link buttons in the title box: paper, code, model, citation */
+.tb-links { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 24px; }
+.lnk { display: inline-flex; align-items: center; gap: 9px; font: 600 15px/1 var(--f-body); color: var(--ink); background: var(--surface); border: 1px solid var(--rule-2); border-radius: 8px; padding: 10px 15px 10px 12px; text-decoration: none; transition: border-color .15s, box-shadow .15s; }
+.lnk:hover { border-color: var(--ink-2); box-shadow: 0 2px 8px rgba(31, 28, 27, .08); }
+.lnk:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.lnk svg, .lnk img { width: 19px; height: 19px; flex: none; display: block; }
+.lnk small { font: 400 12.5px/1 var(--f-body); color: var(--muted); }
+.lnk.dark { background: var(--ink); border-color: var(--ink); color: #fff; }
+.lnk.dark small { color: #cac7c7; }
+.lnk.dark:hover { background: #000; }
+.lnk.soon { color: var(--muted); border-style: dashed; cursor: default; box-shadow: none; }
+.lnk.soon:hover { border-color: var(--rule-2); }
+
+/* figures */
+figure { margin: 22px 0 26px; max-width: var(--wide); }
+figure .fig-box { background: var(--surface); border: 1px solid var(--rule); border-radius: 8px; padding: 10px; }
+figcaption { font-size: 13.5px; color: var(--muted); margin-top: 8px; max-width: var(--col); line-height: 1.5; }
+figcaption b { color: var(--ink-2); font-weight: 700; }
+img.fig { display: block; width: 100%; height: auto; }
+.fig-scroll { overflow-x: auto; } .fig-scroll > * { min-width: var(--minw, 600px); }
+a.zoom { display: block; cursor: zoom-in; }
+.fig-tools { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 14px; margin: 0 0 8px; }
+.fig-tools .hint { font: 13px var(--f-body); color: var(--muted); }
+
+/* looping animations: a pause button over each (they play while on screen, and not at all with reduced motion) */
+.vwrap { position: relative; border-radius: 4px; overflow: hidden; background: #fff center / 100% 100% no-repeat; }
+.vwrap video { display: block; width: 100%; height: auto; background: transparent; }
+.vwrap:fullscreen { display: grid; place-items: center; background: #fff !important; border-radius: 0; }
+.vwrap:fullscreen video { width: auto; height: auto; max-width: 100vw; max-height: 100vh; }
+.vctl { position: absolute; right: 10px; bottom: 10px; display: flex; gap: 6px; }
+.vbtn { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--rule-2); background: rgba(255, 255, 255, .92); color: var(--ink); display: grid; place-items: center; cursor: pointer; padding: 0; opacity: .55; transition: opacity .15s; }
+.vbtn svg { width: 14px; height: 14px; display: block; }
+.vwrap:hover .vbtn, .vbtn:focus-visible, .vwrap.paused .vplay { opacity: 1; }
+.vbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:not(.js) .vctl { display: none; }
+
+/* segmented controls and tabs */
+.seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--rule-2); border-radius: 7px; overflow: hidden; background: var(--surface); }
+.seg button { font: 500 13px/1 var(--f-body); background: var(--surface); color: var(--ink-2); border: 0; border-right: 1px solid var(--rule-2); padding: 8px 12px; cursor: pointer; }
+.seg button:last-child { border-right: 0; }
+.seg button:hover { background: var(--chip); }
+.seg button[aria-pressed="true"], .seg button[aria-selected="true"] { background: var(--ink-2); color: var(--surface); }
+.seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+html:not(.js) .seg, html:not(.js) .controls { display: none; }
+.controls { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+.ctl-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; width: 100%; }
+.ctl-lab { font: 600 11.5px/1 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); min-width: 74px; }
+.ctl-pair { display: flex; align-items: center; gap: 10px; }
+.ctl-pair + .ctl-pair { margin-left: 10px; }
+.ctl-pair + .ctl-pair .ctl-lab { min-width: 0; }
+@media (max-width: 560px) { .ctl-pair + .ctl-pair { margin-left: 0; } .ctl-pair + .ctl-pair .ctl-lab { min-width: 74px; } }
+.tabs { display: flex; flex-wrap: wrap; gap: 6px; margin: 18px 0 0; max-width: var(--wide); border-bottom: 1px solid var(--rule-2); }
+.tabs button { font: 500 14px/1.2 var(--f-body); background: transparent; color: var(--ink-2); border: 0; border-bottom: 2px solid transparent; padding: 10px 12px; cursor: pointer; margin-bottom: -1px; text-align: left; }
+.tabs button small { display: block; font: 400 12px/1.3 var(--f-body); color: var(--muted); }
+.tabs button[aria-selected="true"] { color: var(--accent-ink); border-bottom-color: var(--accent); }
+.tabs button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:not(.js) .tabs { display: none; }
+
+/* at a glance */
+.stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); gap: 12px; margin: 14px 0 0; max-width: var(--wide); }
+.stat { background: var(--surface); border: 1px solid var(--rule); border-top: 3px solid var(--ours); border-radius: 8px; padding: 14px 16px 15px; }
+.stat .s-v { font: 700 29px/1.1 var(--f-display); color: var(--ours); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.stat .s-v small { font: 600 16px var(--f-display); letter-spacing: 0; }
+.stat .s-l { font-size: 14px; line-height: 1.45; color: var(--ink-2); margin-top: 6px; }
+@media (max-width: 600px) {
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat { padding: 12px 12px 13px; }
+  .stat .s-v { font-size: 23px; } .stat .s-v small { font-size: 13px; }
+  .stat .s-l { font-size: 13px; }
+}
+
+/* the question box of the pre-print style, and the three ideas */
+.questionbox { background: var(--qb); border-left: 2.5px solid var(--qb-edge); border-radius: 6px; padding: 12px 18px; margin: 20px 0 22px; }
+.questionbox .qb-title { font: 700 12px/1.2 var(--f-body); letter-spacing: .08em; text-transform: uppercase; color: var(--head); margin-bottom: 8px; }
+.questionbox p { margin: 0 0 8px; } .questionbox p:last-child { margin-bottom: 0; }
+.ideas { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; max-width: var(--wide); margin: 18px 0 4px; }
+.idea { border: 1px solid var(--rule-2); border-radius: 8px; padding: 14px 16px; background: var(--surface); }
+.idea h5 { margin: 0 0 6px; font: 700 15px/1.3 var(--f-body); color: var(--ink); display: flex; align-items: center; gap: 9px; }
+.idea h5 .num { font: 700 12px/1 var(--f-body); color: var(--ours); background: var(--ours-wash); border-radius: 50%; width: 22px; height: 22px; display: inline-grid; place-items: center; flex: none; }
+.idea p { margin: 0; font-size: 14.5px; line-height: 1.5; color: var(--ink-2); }
+
+/* horizontal bars: time or energy per image */
+.hbars { display: grid; gap: 10px; padding: 8px 6px 4px; }
+.hb-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 14px; align-items: center; }
+.hb-name { font-size: 14px; color: var(--ink-2); text-align: right; line-height: 1.2; }
+.hb-row.ours .hb-name { color: var(--ours); font-weight: 700; }
+.hb-track { display: flex; align-items: center; gap: 9px; height: 30px; }
+.hb-track i { display: block; height: 26px; border-radius: 4px; background: var(--k); width: 0; transition: width .75s cubic-bezier(.2, .7, .2, 1); flex: none; }
+.hb-v { font: 600 14px/1 var(--f-body); color: var(--ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hb-row.ours .hb-v { color: var(--ours); }
+.hb-sum { margin: 12px 6px 2px; padding: 12px 14px; background: var(--ours-wash); border-radius: 8px; font: 15px/1.45 var(--f-body); color: var(--ink-2); }
+.hb-sum b { color: var(--ours); font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
+html:not(.js) .hb-track i { width: calc((100% - 86px) * var(--w)); }
+@media (max-width: 560px) { .hb-row { grid-template-columns: 96px minmax(0, 1fr); gap: 8px; } .hb-name { font-size: 12.5px; } }
+@media (prefers-reduced-motion: reduce) { .hb-track i { transition: none; } }
+
+/* the accuracy explorer (SVG drawn in script) */
+.chart { width: 100%; }
+.chart svg { display: block; overflow: visible; }
+.chart text { font-family: var(--f-body); }
+.ax text, .lbl { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.ax-title { fill: var(--ink-2); font-size: 12.5px; }
+.gridline { stroke: var(--grid); stroke-width: 1; }
+.axisline { stroke: var(--axis); stroke-width: 1; }
+.pt { transition: transform .6s cubic-bezier(.2, .7, .2, 1), opacity .3s; cursor: default; }
+.pt circle { stroke: rgba(31, 28, 27, .55); stroke-width: 1.2; }
+.pt.ours circle { stroke: #fff; stroke-width: 2; }
+.pt text { font-size: 12.5px; fill: var(--ink-2); paint-order: stroke; stroke: #fff; stroke-width: 3.5px; stroke-linejoin: round; }
+.pt.ours text { fill: var(--ours); font-weight: 700; font-size: 13.5px; }
+.chart.narrow .pt text { font-size: 11px; } .chart.narrow .pt.ours text { font-size: 12px; }
+.chart.narrow .ax text, .chart.narrow .region-lbl { font-size: 11px; } .chart.narrow .ax-title { font-size: 11.5px; }
+.pt:focus { outline: none; } .pt:focus circle { stroke: var(--accent); stroke-width: 2.5; }
+.region { fill: var(--ours-wash); }
+.region-edge { stroke: var(--ours-edge); stroke-width: 1.2; stroke-dasharray: 4 3; fill: none; }
+.region-lbl { fill: var(--ours-ink); font-size: 12.5px; font-weight: 600; }
+@media (prefers-reduced-motion: reduce) { .pt { transition: none; } }
+#tip { position: fixed; z-index: 50; pointer-events: none; background: var(--tip); color: var(--tip-ink); font: 13px/1.45 var(--f-body); padding: 7px 10px; border-radius: 6px; max-width: 290px; box-shadow: 0 4px 16px rgba(0,0,0,.18); }
+#tip b { font-weight: 600; }
+#tip .tip-k { display: block; margin-top: 2px; font-size: 12px; opacity: .72; }
+
+/* Figure 5: error against time, every point that method's own turning 3D reconstruction (WebGL, drawn in script) */
+.tr-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 0 16px; border-bottom: 1px solid var(--rule-2); margin: 0 0 12px; max-width: var(--wide); }
+.tr-top .tabs { border-bottom: 0; margin: 0; }
+.tr-hint { font: 13px/1.3 var(--f-body); color: var(--muted); padding: 0 2px 11px; }
+.tr-chart { position: relative; width: 100%; min-height: 240px; -webkit-user-select: none; user-select: none; }
+.tr-chart > svg, .tr-chart > canvas, .tr-hits, .tr-inset { position: absolute; left: 0; top: 0; }
+.tr-chart > svg, .tr-chart > canvas { display: block; overflow: visible; pointer-events: none; }
+.tr-chart text { font-family: var(--f-body); }
+.tr-ax text { fill: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; }
+.tr-axl { stroke: var(--axis); stroke-width: 1; }
+.tr-ax text.tr-xt { fill: var(--ink-2); font-size: 12.5px; }
+.tr-tt { font-weight: 700; font-size: 20px; fill: var(--ink); }
+.tr-ts { font-size: 13.5px; fill: var(--muted); }
+.tr-region { fill: var(--ours-wash); }
+.tr-redge { stroke: var(--ours); stroke-width: 1.6; }
+.tr-rlab { fill: var(--ours-ink); font-size: 13px; font-weight: 600; }
+.tr-lead { stroke: #c3c6cb; stroke-width: 1.2; }
+.tr-halo { fill: var(--chip); opacity: 0; transition: opacity .15s; }
+.tr-halo.on { opacity: 1; }
+.tr-pt { stroke: #fff; stroke-width: 1.6; }
+.tr-name { font-size: 13px; font-weight: 500; paint-order: stroke; stroke: #fff; stroke-width: 3px; stroke-linejoin: round; }
+.tr-name.ours { font-weight: 700; font-size: 14px; }
+.tr-chart.narrow .tr-name { font-size: 10.5px; } .tr-chart.narrow .tr-name.ours { font-size: 11.5px; }
+.tr-chart.narrow .tr-ax text { font-size: 11px; } .tr-chart.narrow .tr-ax text.tr-xt { font-size: 11.5px; }
+.tr-chart.narrow .tr-tt { font-size: 17px; } .tr-chart.narrow .tr-ts { font-size: 11.5px; } .tr-chart.narrow .tr-rlab { font-size: 11px; }
+.tr-hits button { position: absolute; display: block; background: transparent; border: 0; padding: 0; margin: 0; cursor: pointer; border-radius: 10px; -webkit-tap-highlight-color: transparent; }
+.tr-hits button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tr-inset { margin: 0; text-align: center; font: 11.5px/1.3 var(--f-body); color: var(--muted); pointer-events: none; }
+.tr-inset .ph { position: relative; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px var(--rule); margin-bottom: 4px; }
+.tr-inset img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+html:not(.js) .tr-chart, html:not(.js) .tr-top, html.js .tr-box:not(.fail) .tr-fallback, .tr-box.fail .tr-chart, .tr-failed .tr-top { display: none; }
+
+/* the larger view of one reconstruction */
+dialog.tr-dlg { border: 0; padding: 0; border-radius: 14px; width: min(940px, calc(100vw - 24px)); max-width: none; max-height: calc(100vh - 24px); overflow: hidden; color: var(--ink); background: var(--surface); box-shadow: 0 20px 70px rgba(20, 16, 24, .35); }
+dialog.tr-dlg::backdrop { background: rgba(31, 28, 27, .5); }
+.dlg-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; }
+.dlg-view { position: relative; background: #f6f6f8; height: min(620px, calc(100vh - 32px)); }
+.dlg-view canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.dlg-view canvas.drag { cursor: grabbing; }
+.dlg-view canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.dlg-help { position: absolute; left: 14px; top: 12px; right: 56px; font: 12.5px/1.35 var(--f-body); color: var(--muted); pointer-events: none; }
+.dlg-ctl { position: absolute; left: 12px; right: 12px; bottom: 12px; display: flex; gap: 8px; justify-content: space-between; align-items: center; flex-wrap: wrap; }
+.dlg-info { padding: 20px 20px 16px; font-family: var(--f-body); overflow-y: auto; max-height: min(620px, calc(100vh - 32px)); display: flex; flex-direction: column; }
+.dlg-head { display: flex; align-items: center; gap: 10px; padding-right: 36px; }
+.dlg-head h3 { margin: 0; font-size: 22px; color: var(--ink); }
+.dlg-sw { width: 14px; height: 14px; border-radius: 50%; flex: none; }
+.dlg-role { font-size: 14px; line-height: 1.45; color: var(--ink-2); margin: 6px 0 0; }
+.dlg-vals { margin: 14px 0 0; border-top: 1px solid var(--rule); }
+.dlg-vals > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 10px; align-items: baseline; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+.dlg-vals > div.on { background: var(--ours-wash); }
+.dlg-vals dt { font-size: 14px; font-weight: 600; color: var(--ink); }
+.dlg-vals dt small { display: block; font-size: 12px; font-weight: 400; color: var(--muted); margin-top: 1px; }
+.dlg-vals dd { margin: 0; font-size: 16px; font-weight: 700; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.dlg-model { font-size: 13.5px; color: var(--ink-2); margin: 12px 0 0; }
+.dlg-photo { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px; align-items: center; margin: 14px 0 0; font-size: 12px; color: var(--muted); line-height: 1.45; }
+.dlg-photo img { width: 64px; height: 64px; object-fit: cover; border-radius: 6px; display: block; }
+.dlg-nav { display: flex; justify-content: space-between; gap: 8px; margin: auto 0 0; padding-top: 16px; }
+.dlg-nav .btn { max-width: 48%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dlg-x { position: absolute; top: 12px; right: 12px; width: 34px; height: 34px; border-radius: 50%; border: 1px solid var(--rule-2); background: var(--surface); font: 400 22px/1 var(--f-body); color: var(--ink-2); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.dlg-x:hover { border-color: var(--ink-2); }
+.dlg-x:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 720px) {
+  dialog.tr-dlg { width: calc(100vw - 16px); max-height: calc(100vh - 16px); overflow-y: auto; }
+  .dlg-grid { grid-template-columns: 1fr; }
+  .dlg-view { height: min(54vh, 440px); }
+  .dlg-info { max-height: none; overflow: visible; }
+}
+
+/* tables */
+details.more { max-width: var(--wide); border: 1px solid var(--rule); border-radius: 8px; background: var(--surface); margin: 14px 0; }
+details.more > summary { cursor: pointer; padding: 11px 14px; font: 500 14.5px/1.3 var(--f-body); list-style: none; display: flex; gap: 10px; align-items: center; }
+details.more > summary::-webkit-details-marker { display: none; }
+details.more > summary::before { content: "▸"; color: var(--accent); font-size: 13px; transition: transform .15s; }
+details.more[open] > summary::before { transform: rotate(90deg); }
+details.more > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+details.more .d-body { border-top: 1px solid var(--rule); }
+.tbl-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+th { font: 700 12px/1.3 var(--f-body); letter-spacing: .02em; color: var(--muted); background: var(--box); }
+tr:last-child td { border-bottom: 0; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.best { text-decoration: underline; text-underline-offset: 3px; }
+tr.ours td { background: var(--ours-wash); color: var(--ours-ink); font-weight: 600; }
+.tnote { font: 13px/1.5 var(--f-body); color: var(--muted); padding: 10px 14px; margin: 0; border-top: 1px solid var(--rule); }
+
+/* a plain note: where UniBody trails */
+.note { max-width: var(--wide); background: var(--box); border-left: 4px solid var(--rule-2); border-radius: 8px; padding: 14px 18px; margin: 22px 0 6px; font-size: 15px; line-height: 1.55; color: var(--ink-2); }
+.note b { color: var(--ink); }
+
+/* use UniBody */
+.use-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 18px 0 20px; max-width: var(--wide); }
+.use-card { display: grid; grid-template-columns: 46px minmax(0, 1fr); column-gap: 14px; align-items: center; border: 1px solid var(--rule-2); border-radius: 10px; padding: 16px 18px; text-decoration: none; color: inherit; background: var(--surface); transition: border-color .15s, box-shadow .15s; }
+.use-card:hover { border-color: var(--ink-2); box-shadow: 0 3px 14px rgba(31, 28, 27, .08); }
+.use-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.use-card .uc-icon { grid-row: span 2; width: 46px; height: 46px; display: grid; place-items: center; }
+.use-card .uc-icon svg, .use-card .uc-icon img { width: 38px; height: 38px; display: block; }
+.use-card .uc-t { font: 700 18px/1.2 var(--f-display); color: var(--ink); align-self: end; }
+.use-card .uc-t span { font-weight: 400; color: var(--muted); font-size: 14px; }
+.use-card .uc-u { font: 13px/1.4 var(--f-mono); color: var(--accent-ink); align-self: start; overflow-wrap: anywhere; }
+.use-card .uc-d { grid-column: 1 / -1; font: 14.5px/1.5 var(--f-body); color: var(--ink-2); margin-top: 10px; }
+.p-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 6px; }
+.p-head .mono { font-size: 12.5px; color: var(--muted); }
+pre.ptext { margin: 0; background: var(--code); border: 1px solid var(--rule); border-radius: 6px; padding: 12px 14px; font: 13px/1.6 var(--f-mono); white-space: pre; overflow-x: auto; color: var(--ink); }
+pre.ptext .c { color: var(--muted); }
+button.btn { font: 500 13px/1 var(--f-body); color: var(--ink); background: var(--chip); border: 1px solid var(--rule-2); border-radius: 6px; padding: 7px 11px; cursor: pointer; }
+button.btn:hover { border-color: var(--accent); }
+button.btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+html:not(.js) button.btn { display: none; }
+ul.plain { padding-left: 20px; margin: 0 0 14px; } ul.plain li { margin-bottom: 6px; }
+.out-list { font-size: 15.5px; } .out-list code { white-space: nowrap; }
+.cite-text { overflow-wrap: anywhere; }
+.cite-bib { display: grid; gap: 0; margin-top: 14px; }
+footer { margin-top: 64px; padding-top: 18px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--muted); max-width: var(--wide); line-height: 1.55; }
+footer p { margin: 0 0 8px; }
+</style>
+
+<div class="shell">
+<nav class="toc" aria-label="Contents">
+  <div class="toc-title">Contents</div>
+  <ol>
+    <li><a href="#top">Title and summary</a></li>
+    <li><a href="#race">One photo, four pipelines</a></li>
+    <li><a href="#glance">At a glance</a></li>
+    <li><a href="#idea">One decoder is enough</a></li>
+    <li><a href="#speed">Speed and energy</a></li>
+    <li><a href="#accuracy">Accuracy</a></li>
+    <li><a href="#examples">Examples</a></li>
+    <li><a href="#use">Use UniBody</a></li>
+    <li><a href="#cite">Citation</a></li>
+  </ol>
+  <div class="toc-links">
+    <a href="https://github.com/DaraVaram/unibody"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Code on GitHub</a>
+    <a href="https://huggingface.co/DaraV/UniBody"><img src="assets/hf-logo.svg" alt="" width="16" height="16">Model on Hugging Face</a>
+  </div>
+</nav>
+
+<main>
+<header class="titlebox" id="top">
+  <h1><span class="ub">UniBody</span>: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body</h1>
+  <p class="tb-authors"><a href="https://daravaram.github.io/">Dara Varam</a><sup>1</sup>, Taraneh Aminosharieh Najafi<sup>1</sup>, David Atienza<sup>1</sup></p>
+  <p class="tb-aff"><sup>1</sup><a href="https://www.epfl.ch/labs/esl/">Embedded Systems Laboratory (ESL)</a>, École Polytechnique Fédérale de Lausanne (EPFL), Switzerland</p>
+  <p class="tb-abstract">SAM 3D Body recovers a whole-body 3D mesh, hands included, from a single photo. For every person, it encodes three high-resolution crops, runs two decoders and merges their hands with a hand-written rule. UniBody keeps one decoder, which reads the body crop and two small hand crops together: about a third of the vision tokens. Distilled from Fast SAM 3D Body on unlabeled images, it stays within a small, fixed margin of its teacher, or beats it, on all 20 metrics we measure across five benchmarks. It runs 1.8× faster for one person and 3.1× faster for 16 (8.9× and 7.5× faster than SAM 3D Body), on 2.3× to 3.3× less GPU energy.</p>
+  <div class="tb-links">
+    <span class="lnk soon" aria-disabled="true" title="The pre-print link will be added here"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5 2.5h7l4 4v11H5z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 2.5v4h4M7.5 10h6M7.5 13h6"/></svg>Paper <small>coming soon</small></span>
+    <a class="lnk dark" href="https://github.com/DaraVaram/unibody"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Code</a>
+    <a class="lnk" href="https://huggingface.co/DaraV/UniBody"><img src="assets/hf-logo.svg" alt="" width="19" height="19">Model <small>Hugging Face</small></a>
+    <a class="lnk" href="#use"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M6.5 6.5 3 10l3.5 3.5M13.5 6.5 17 10l-3.5 3.5M11.5 4.5l-3 11"/></svg>Quickstart</a>
+    <a class="lnk" href="#cite"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="currentColor" d="M4 11.5C4 7.9 5.7 5.4 8.6 4.3l.7 1.3C7.6 6.5 6.8 7.8 6.7 9.3c.3-.1.6-.2 1-.2 1.4 0 2.4 1 2.4 2.5S8.9 14 7.3 14C5.3 14 4 12.9 4 11.5Zm7 0c0-3.6 1.7-6.1 4.6-7.2l.7 1.3c-1.7.9-2.5 2.2-2.6 3.7.3-.1.6-.2 1-.2 1.4 0 2.4 1 2.4 2.5S15.9 14 14.3 14c-2 0-3.3-1.1-3.3-2.5Z"/></svg>Cite</a>
+  </div>
+  <div class="tb-foot">
+    <dl class="tb-meta">
+      <div><dt>Date:</dt><dd>December 2026</dd></div>
+      <div><dt>Paper:</dt><dd>pre-print, link coming soon · <a href="#cite">Cite</a></dd></div>
+      <div><dt>Built on:</dt><dd><a href="https://github.com/facebookresearch/sam-3d-body">SAM 3D Body</a> and <a href="https://github.com/yangtiming/Fast-SAM-3D-Body">Fast SAM 3D Body</a></dd></div>
+      <div><dt>Correspondence:</dt><dd><a href="mailto:dara.varam@epfl.ch">dara.varam@epfl.ch</a></dd></div>
+    </dl>
+    <a class="tb-lockup" href="https://www.epfl.ch/labs/esl/" title="Embedded Systems Laboratory (ESL), EPFL">
+      <div class="tb-logos"><img class="epfl-logo" src="assets/epfl-logo.svg" width="137" height="40" alt="EPFL"><span class="tb-divider" aria-hidden="true"></span><img class="esl-icon" src="assets/esl_icon.png" width="342" height="396" alt="ESL"></div>
+      <div class="tb-unitname">Embedded Systems Laboratory (ESL)</div>
+    </a>
+  </div>
+</header>
+
+<!-- ======================================================================= Figure 1: the race -->
+<figure class="paper" id="race" style="margin-top:28px">
+  <div class="fig-tools">
+    <div class="seg" role="group" aria-label="Choose a photo" id="race-pick">
+      <button type="button" aria-pressed="true" data-v="656">Suitcases</button><button type="button" aria-pressed="false" data-v="885">Skateboard</button><button type="button" aria-pressed="false" data-v="1474">Rugby</button>
+    </div>
+    <span class="hint">Replayed 16× slower than real time</span>
+  </div>
+  <div class="fig-box"><div class="vwrap" style="background-image:url(media/race-656.jpg)">
+    <video class="loop" id="race-video" muted loop playsinline preload="auto" width="1920" height="930" poster="media/race-656.jpg" src="media/race-656.mp4" aria-label="Animation: the same photo processed by SMPLer-X-B, SAM 3D Body, Fast SAM 3D Body and UniBody. Time bars fill at each method's speed, then each method's 3D body and hand reconstruction fades in. UniBody, in purple, finishes in 58 ms per person, against 490 ms for SAM 3D Body and 106 ms for Fast SAM 3D Body."></video>
+    <div class="vctl"><button class="vbtn vfull" type="button" aria-label="Show full screen"></button><button class="vbtn vplay" type="button" aria-label="Pause animation"></button></div>
+  </div></div>
+  <figcaption><b>Figure 1.</b> One photo through four pipelines, each as released and timed per person on one A100 GPU, with each method's hand error over the whole COCO-WholeBody benchmark. UniBody takes 58 ms per person, against 106 ms for its teacher, Fast SAM 3D Body, and 490 ms for SAM 3D Body, with a lower hand error than both. SMPLer-X-B is faster, at more than twice the hand error.</figcaption>
+</figure>
+
+<!-- ======================================================================= At a glance -->
+<section id="glance">
+  <div class="eyebrow">At a glance</div>
+  <div class="stats">
+    <div class="stat"><div class="s-v">1.8× <small>to</small> 3.1×</div><div class="s-l">faster than its teacher, Fast SAM 3D Body, for 1 to 16 people per image</div></div>
+    <div class="stat"><div class="s-v">8.9×</div><div class="s-l">faster than SAM 3D Body for one person, and 7.5× for 16</div></div>
+    <div class="stat"><div class="s-v">984 <small>tokens</small></div><div class="s-l">per person, against the teacher's 3,072: one body crop and two small hand crops</div></div>
+    <div class="stat"><div class="s-v">0 <small>of</small> 20</div><div class="s-l">metrics on which it falls behind its teacher by more than a small margin, on five benchmarks</div></div>
+    <div class="stat"><div class="s-v">2.3× <small>to</small> 3.3×</div><div class="s-l">less GPU energy per image than its teacher, for 1 to 16 people</div></div>
+    <div class="stat"><div class="s-v">14 <small>GPU-hours</small></div><div class="s-l">in all, teacher pass included, on unlabeled images, with no 3D labels and no annotation</div></div>
+  </div>
+</section>
+
+<!-- ======================================================================= The idea -->
+<hr class="part">
+<section id="idea">
+  <div class="col">
+    <div class="eyebrow">How it works</div>
+    <h2>One decoder is enough</h2>
+    <p>SAM 3D Body handles the hands as a separate problem. For each person, it cuts three crops of 512 × 512 pixels, one around the body and one around each hand, and runs each through the same large vision transformer: 3,072 tokens per person. A body decoder predicts the whole body, hands included. A second decoder predicts each hand again, and a hand-written fusion rule decides which of the two estimates to keep. Fast SAM 3D Body, UniBody's teacher, makes this pipeline much faster without retraining, but keeps both decoders and the rule.</p>
+    <div class="questionbox">
+      <div class="qb-title">The question</div>
+      <p><b>Does a whole-body model need a second decoder for its hands?</b></p>
+      <p>The body decoder already predicts the hands. If it could see them directly, through tokens from the hand crops, the hand decoder and the fusion rule would have nothing left to do.</p>
+    </div>
+  </div>
+  <div class="ideas">
+    <div class="idea"><h5><span class="num">1</span>One decoder, no fusion</h5><p>The tokens of the body crop and of both hand crops go into the existing body decoder, which attends to all of them at once. The hand decoder and the fusion rule are removed. The only new weights are learned scale embeddings, about 8k of them.</p></div>
+    <div class="idea"><h5><span class="num">2</span>A third of the tokens</h5><p>A 448 × 448 body crop and two 160 × 160 hand crops give 984 vision tokens instead of 3,072. The encoder does over 90% of the arithmetic, so the compute per person falls 3.2×, from 5.81 to 1.82 TFLOPs.</p></div>
+    <div class="idea"><h5><span class="num">3</span>No labels</h5><p>UniBody starts from its teacher's weights and learns to reproduce the teacher's output on 207,085 people in unlabeled COCO and MPII images, with no 3D ground truth. The whole process takes about 14 GPU-hours, the teacher's pass included.</p></div>
+  </div>
+  <figure class="paper" id="fig-system">
+    <div class="fig-tools">
+      <div class="seg" role="tablist" aria-label="Figure 2 view" id="system-pick">
+        <button type="button" role="tab" aria-selected="true" aria-controls="sys-anim" id="sys-tab-anim">Animation</button><button type="button" role="tab" aria-selected="false" aria-controls="sys-paper" id="sys-tab-paper">Figure from the paper</button>
+      </div>
+    </div>
+    <div class="fig-box">
+      <div id="sys-anim" role="tabpanel" aria-labelledby="sys-tab-anim"><div class="vwrap" style="background-image:url(media/system.jpg)">
+        <video class="loop" muted loop playsinline preload="none" width="1920" height="1110" poster="media/system.jpg" src="media/system.mp4" aria-label="Animation of the two pipelines. Top, Fast SAM 3D Body: three 512-pixel crops become 3,072 tokens, go through the encoder, a body decoder and a hand decoder, and a wrist-fusion step. Bottom, UniBody: a 448-pixel body crop and two 160-pixel hand crops become 984 tokens, go through the same encoder and one body decoder. UniBody is trained to match the teacher on unlabeled images."></video>
+        <div class="vctl"><button class="vbtn vfull" type="button" aria-label="Show full screen"></button><button class="vbtn vplay" type="button" aria-label="Pause animation"></button></div>
+      </div></div>
+      <div id="sys-paper" role="tabpanel" aria-labelledby="sys-tab-paper"><div class="fig-scroll" style="--minw:720px">
+        <a class="zoom" href="figures/system-diagram.webp" target="_blank" rel="noopener"><img class="fig" src="figures/system-diagram.webp" width="2400" height="830" loading="lazy" alt="The paper's overview figure. (a) Fast SAM 3D Body: three 512-pixel crops, 3,072 vision tokens, a body decoder, a hand decoder and wrist fusion. (b) UniBody: a 448-pixel body crop and two 160-pixel hand crops, 984 tokens, one decoder, trained by self-distillation on unlabeled images. (c) Latency for 1, 4 and 16 people, where UniBody is 1.8, 2.4 and 3.1 times faster, and EHF error against people per second for the two-decoder pipeline at three crop sizes, the same pipeline with UniBody's crops before and after the same fine-tuning, and UniBody."></a>
+      </div></div>
+    </div>
+    <figcaption id="sys-cap" data-anim="&lt;b&gt;Figure 2.&lt;/b&gt; Top: the teacher, Fast SAM 3D Body, with three 512² crops (3,072 tokens), two decoders and a wrist-fusion step. Bottom: UniBody, with a 448² body crop and two 160² hand crops (984 tokens) and one decoder, trained to match the teacher's output on unlabeled images." data-paper="&lt;b&gt;Figure 2.&lt;/b&gt; &lt;b&gt;(a)&lt;/b&gt; The teacher, Fast SAM 3D Body. &lt;b&gt;(b)&lt;/b&gt; UniBody. &lt;b&gt;(c)&lt;/b&gt; On an A100, UniBody is 1.8× faster than Fast SAM 3D Body for one person and 3.1× for 16 (top). At about the same EHF error, it processes more people per second than the two-decoder pipeline at any crop size, and than the two-decoder pipeline given UniBody's crops, before or after the same fine-tuning (bottom). Click the figure to open it at full size."><b>Figure 2.</b> Top: the teacher, Fast SAM 3D Body, with three 512² crops (3,072 tokens), two decoders and a wrist-fusion step. Bottom: UniBody, with a 448² body crop and two 160² hand crops (984 tokens) and one decoder, trained to match the teacher's output on unlabeled images.</figcaption>
+  </figure>
+  <p class="col small muted">The recipe holds on both released SAM 3D Body checkpoints. On the ViT-H checkpoint, the body crop alone is enough to match the teacher: 768 tokens, 2.0× faster than the teacher for one person and 3.0× for 16. Fine-tuned with the same data and recipe, a two-decoder pipeline still falls behind its teacher on 4 to 6 metrics across seeds, learning rates and hand-crop sizes, so the single decoder is what makes the cut in tokens possible.</p>
+</section>
+
+<!-- ======================================================================= Speed and energy -->
+<hr class="part">
+<section id="speed">
+  <div class="col">
+    <div class="eyebrow">Speed and energy</div>
+    <h2>The bigger the crowd, the bigger the gain</h2>
+    <p>With one person in the image, the GPU is underused and the time goes into the decoders' many small sequential steps, so dropping the second decoder and the fusion step gives most of the gain. As the crowd grows, the encoder takes over, and the speedup follows the cut in tokens: from 1.8× for one person to 3.1× for 16 and 3.6× for 64. Peak GPU memory for 64 people falls from 12.5 to 5.8 GB.</p>
+  </div>
+  <figure class="paper" id="fig-crowd">
+    <div class="fig-box"><div class="vwrap" style="background-image:url(media/crowd.jpg)">
+      <video class="loop" muted loop playsinline preload="none" width="1920" height="1338" poster="media/crowd.jpg" src="media/crowd.mp4" aria-label="Animation: a rugby line-out photo with 1, then 4, then 16 people, reconstructed by SAM 3D Body, Fast SAM 3D Body and UniBody, with a bar chart of the time per image. At 16 people, UniBody takes 209 milliseconds against 675 for Fast SAM 3D Body and 1,578 for SAM 3D Body, at the same average error of 2.3 percent."></video>
+      <div class="vctl"><button class="vbtn vfull" type="button" aria-label="Show full screen"></button><button class="vbtn vplay" type="button" aria-label="Pause animation"></button></div>
+    </div></div>
+    <figcaption><b>Figure 3.</b> A rugby line-out with 1, 4 and 16 people, everyone in one call. The times are the paper's benchmark for that many people (Table II: one A100 GPU, person detection not included), replayed 8× slower. The average error is the 2D body keypoint error, in percent of each person's box, over the people COCO-WholeBody annotates in this photo. UniBody's stays within 0.2 points of the other two at every crowd size, while its lead in time grows with the crowd.</figcaption>
+  </figure>
+
+  <figure class="paper" id="fig-speed">
+    <div class="controls">
+      <div class="seg" role="group" aria-label="Measure" id="speed-metric"><button type="button" aria-pressed="true" data-v="time">Time</button><button type="button" aria-pressed="false" data-v="energy">GPU energy</button></div>
+      <div class="seg" role="group" aria-label="People in the image" id="speed-people"><button type="button" aria-pressed="true" data-v="0">1 person</button><button type="button" aria-pressed="false" data-v="1">4 people</button><button type="button" aria-pressed="false" data-v="2">16 people</button><button type="button" aria-pressed="false" data-v="3">64 people</button></div>
+    </div>
+    <div class="fig-box">
+      <div class="hbars" id="speed-bars" aria-live="polite">
+        <div class="hb-row"><div class="hb-name">SAM 3D Body</div><div class="hb-track"><i style="--k:var(--sam);--w:1"></i><span class="hb-v">507 ms</span></div></div>
+        <div class="hb-row"><div class="hb-name">Fast SAM 3D Body</div><div class="hb-track"><i style="--k:var(--fast);--w:.1992"></i><span class="hb-v">101 ms</span></div></div>
+        <div class="hb-row ours"><div class="hb-name">UniBody</div><div class="hb-track"><i style="--k:var(--ours);--w:.1124"></i><span class="hb-v">57 ms</span></div></div>
+      </div>
+      <div class="hb-sum" id="speed-sum">UniBody is <b>1.8×</b> faster than Fast SAM 3D Body and <b>8.9×</b> faster than SAM 3D Body, for one person per image.</div>
+    </div>
+    <figcaption><b>Figure 4.</b> Time and GPU energy per image on one A100, for 1 to 64 people per image (DINOv3 backbone). SAM 3D Body runs as released, and Fast SAM 3D Body and UniBody are compiled in bf16. Speedups over Fast SAM 3D Body compare the two models within the same run, as in the paper, so they can differ slightly from the ratio of the times shown.</figcaption>
+  </figure>
+  <p class="col">UniBody's energy savings match or beat its speedups. For one person, it also draws less power while it runs (176 W against 227 W), so it needs 2.3× less energy than its teacher, more than its 1.8× speedup. With a large crowd, both models run the GPU near its power limit and the saving converges to the speedup: 3.3× at 16 people and 3.6× at 64. The savings hold on an H100 and an H200.</p>
+</section>
+
+<!-- ======================================================================= Accuracy -->
+<hr class="part">
+<section id="accuracy">
+  <div class="col">
+    <div class="eyebrow">Accuracy</div>
+    <h2>As accurate as its teacher</h2>
+    <p>We test on five benchmarks: EHF for the whole body with its hands, 3DPW and EMDB for bodies in the wild (EMDB also for jitter in video), CMU Panoptic for 3D hands, and COCO-WholeBody for hands and bodies in everyday photos. On all 20 metrics, UniBody is never worse than its teacher by more than a small margin fixed before the evaluation (1 mm for 3D errors), on either released backbone. On some it is better: the hand error on COCO-WholeBody drops from 31.9% to 29.3%, and the jitter on EMDB from 14.1 to 13.1 m/s².</p>
+  </div>
+  <figure class="paper" id="fig-tradeoff">
+    <div class="tr-top">
+      <div class="tabs" role="tablist" aria-label="What Figure 5 shows" id="tr-tabs">
+        <button type="button" role="tab" aria-selected="true" aria-controls="tr-chart" id="tr-tab-body" data-v="body">Body<small>error on EMDB</small></button><button type="button" role="tab" aria-selected="false" aria-controls="tr-chart" id="tr-tab-hand" data-v="hand" tabindex="-1">Hands<small>error on EHF</small></button>
+      </div>
+      <span class="tr-hint">Click a reconstruction to inspect it in 3D</span>
+    </div>
+    <div class="fig-box tr-box">
+      <div class="tr-chart" id="tr-chart" role="tabpanel" aria-labelledby="tr-tab-body">
+        <svg class="tr-under" aria-hidden="true"></svg><canvas class="tr-gl" aria-hidden="true"></canvas><svg class="tr-over" aria-hidden="true"></svg>
+        <div class="tr-inset" hidden><div class="ph"><img class="body" src="media/trade/photo.jpg" alt=""><img class="hand" src="media/trade/photo-hand.jpg" alt="" style="opacity:0"></div>The photo</div>
+        <div class="tr-hits"></div>
+      </div>
+      <div class="tr-fallback"><div class="vwrap" style="background-image:url(media/tradeoff.jpg)">
+        <video class="loop" muted loop playsinline preload="none" width="1920" height="1080" poster="media/tradeoff.jpg" src="media/tradeoff.mp4" aria-label="Animation: a chart of error against time per person, where each method's point is its own turning 3D reconstruction of the same photo. First the body on EMDB, then the hands on EHF. The region that is both faster and more accurate than UniBody is empty."></video>
+        <div class="vctl"><button class="vbtn vfull" type="button" aria-label="Show full screen"></button><button class="vbtn vplay" type="button" aria-label="Pause animation"></button></div>
+      </div></div>
+    </div>
+    <figcaption><b>Figure 5.</b> Error against time per person on one A100, each method as released. Every point carries that method's own 3D reconstruction of the same photo, turning: the whole body against its error on EMDB, or the hand against its error on EHF. Click a reconstruction to enlarge it, turn it and read its values. The corner that is both faster and more accurate than UniBody stays empty. Multi-HMR 2 has no score on either benchmark, so it is left out.</figcaption>
+  </figure>
+  <p class="col">The same holds on every benchmark and every GPU we measured, and for energy as well as time. The faster methods, SMPLer-X, OSX-L and Multi-HMR 2, have at least 1.2× UniBody's error on every metric they share with it, and AiOS is both slower and less accurate. Pick a benchmark to check.</p>
+  <figure class="paper" id="fig-explore">
+    <div class="controls" id="ex-controls">
+      <div class="ctl-row"><span class="ctl-lab">Benchmark</span><div class="seg" role="group" aria-label="Benchmark" id="ex-metric"></div></div>
+      <div class="ctl-row"><div class="ctl-pair"><span class="ctl-lab">Against</span><div class="seg" role="group" aria-label="Horizontal axis" id="ex-x"><button type="button" aria-pressed="true" data-v="t">Time</button><button type="button" aria-pressed="false" data-v="e">GPU energy</button></div></div>
+      <div class="ctl-pair"><span class="ctl-lab">GPU</span><div class="seg" role="group" aria-label="GPU" id="ex-gpu"><button type="button" aria-pressed="true" data-v="0">A100</button><button type="button" aria-pressed="false" data-v="1">H100</button><button type="button" aria-pressed="false" data-v="2">H200</button></div></div></div>
+    </div>
+    <div class="fig-box"><div class="chart" id="explore" role="img" aria-label="Scatter plot of the chosen benchmark's error against time or energy per person for every method. No method is both faster and more accurate than UniBody."></div></div>
+    <figcaption><b>Figure 6.</b> Every method on every benchmark: error (accuracy for the COCO-WholeBody body) against time or GPU energy per person, each method as released and evaluated on the same images with the same code. The shaded corner holds the methods that beat UniBody on both axes. 3DPW is on its 297-frame subset. Multi-HMR 2 predicts a different body model, so only its hand scores are shown. Hover over a point for its values.</figcaption>
+  </figure>
+  <details class="more" id="numbers">
+    <summary>All the numbers behind Figures 5 and 6</summary>
+    <div class="d-body">
+      <div class="tbl-wrap"><table id="num-table"><thead></thead><tbody></tbody></table></div>
+      <p class="tnote">Errors in mm (EHF PA-PVE, 3DPW, EMDB and Panoptic PA-MPJPE) or percent (COCO-WholeBody hand NME, lower is better; body PCK@0.05, higher is better). Time and GPU energy per person on one A100, each method as released. Best value in each column underlined. Both SAM 3D Body models use the DINOv3 backbone.</p>
+    </div>
+  </details>
+  <div class="note"><b>Where UniBody trails.</b> The original SAM 3D Body is still more accurate on 3D hands, by 2.6 mm on EHF and 2.3 mm on Panoptic. The gap comes from the teacher: Fast SAM 3D Body centers each hand crop on the wrist found by the pose detector rather than on the hand, and UniBody inherits this. Distilling from a teacher with the original hand crops closes about 40% of the gap, at no extra cost at inference.</div>
+</section>
+
+<!-- ======================================================================= Examples -->
+<hr class="part">
+<section id="examples">
+  <div class="col">
+    <div class="eyebrow">Examples</div>
+    <h2>Crowds and hands</h2>
+    <p>Crowds and hands are where a single decoder has the most to prove: every extra person adds crops, and there is no hand decoder left. The selected examples are those of the paper. The random ones are drawn with a fixed seed, so that no method is favored.</p>
+  </div>
+  <div class="tabs" role="tablist" aria-label="Examples" id="ex-tabs">
+    <button type="button" role="tab" aria-selected="true" aria-controls="q-crowds" id="qt-crowds">Crowds<small>13 people, selected</small></button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="q-hands" id="qt-hands">Hands<small>every method, selected</small></button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="q-hands-r" id="qt-hands-r">Hands, at random<small>8 people</small></button>
+    <button type="button" role="tab" aria-selected="false" aria-controls="q-bodies-r" id="qt-bodies-r">Bodies, at random<small>8 people</small></button>
+  </div>
+  <figure class="paper qpanel" id="q-crowds" role="tabpanel" aria-labelledby="qt-crowds">
+    <div class="fig-box"><div class="fig-scroll" style="--minw:720px"><a class="zoom" href="figures/qual-crowds.webp" target="_blank" rel="noopener"><img class="fig" src="figures/qual-crowds.webp" width="2400" height="999" loading="lazy" alt="Two photos with 13 people each, a beach and a tennis court, reconstructed by SAM 3D Body, Fast SAM 3D Body and UniBody. The three sets of meshes look alike, with body errors of 2.7 percent for all three on the beach, and 6.2, 6.2 and 6.1 percent on the tennis court."></a></div></div>
+    <figcaption><b>Figure 7.</b> Two photos with 13 people each, from the COCO-WholeBody validation set. The time is for the whole photo on one A100, averaged over the two: 1,140 ms for SAM 3D Body, 548 ms for Fast SAM 3D Body and 177 ms for UniBody. Under each panel, the body error: the mean 2D distance over the annotated body keypoints from shoulders to ankles, in percent of the person's box, averaged over the people (lower is better, best underlined). Click to open at full size.</figcaption>
+  </figure>
+  <figure class="paper qpanel" id="q-hands" role="tabpanel" aria-labelledby="qt-hands">
+    <div class="fig-box"><div class="fig-scroll" style="--minw:720px"><a class="zoom" href="figures/qual-hands-selected.webp" target="_blank" rel="noopener"><img class="fig" src="figures/qual-hands-selected.webp" width="2400" height="1261" loading="lazy" alt="Four hands, each reconstructed by OSX-L, SMPLer-X-B, SMPLer-X-L, SMPLer-X-H, AiOS, Multi-HMR 2, SAM 3D Body, Fast SAM 3D Body and UniBody, with each method's hand error. UniBody has the lowest error on the first hand and beats Fast SAM 3D Body on all four."></a></div></div>
+    <figcaption><b>Figure 7.</b> Selected hands from the COCO-WholeBody validation set, with every method we compare. Under each panel, the hand error: the mean 2D distance to the annotated hand keypoints, in percent of the hand's box (lower is better, best underlined). Times are per person on one A100. UniBody beats its teacher on all four hands, and on three it is behind only SAM 3D Body, which takes 490 ms against its 58 ms. Click to open at full size.</figcaption>
+  </figure>
+  <figure class="paper qpanel" id="q-hands-r" role="tabpanel" aria-labelledby="qt-hands-r">
+    <div class="fig-box"><div class="fig-scroll" style="--minw:720px"><a class="zoom" href="figures/qual-hands-random.webp" target="_blank" rel="noopener"><img class="fig" src="figures/qual-hands-random.webp" width="2400" height="2394" loading="lazy" alt="Eight hands drawn at random, each reconstructed by all nine methods, with each method's hand error."></a></div></div>
+    <figcaption><b>Figure 7.</b> One hand each from 8 people drawn at random, with a fixed seed, from the 300 people of the selected examples. SAM 3D Body, Fast SAM 3D Body or UniBody is the most accurate on 6 of the 8, and AiOS on the other two. UniBody is within 2.1 points of its teacher on 7 of them, and the 8th is an outlier (24.2% against 14.9%). Click to open at full size.</figcaption>
+  </figure>
+  <figure class="paper qpanel" id="q-bodies-r" role="tabpanel" aria-labelledby="qt-bodies-r">
+    <div class="fig-box"><div class="fig-scroll" style="--minw:720px"><a class="zoom" href="figures/qual-bodies-random.webp" target="_blank" rel="noopener"><img class="fig" src="figures/qual-bodies-random.webp" width="2400" height="3086" loading="lazy" alt="Eight people drawn at random, each reconstructed by all nine methods, with each method's body error."></a></div></div>
+    <figcaption><b>Figure 7.</b> 8 people drawn at random from the same 300. Body error as for the crowds. UniBody is within 0.4 points of its teacher on all 8 and has the lowest or joint-lowest error on 5, at 58 ms per person against 106 ms for its teacher and 490 ms for SAM 3D Body. Multi-HMR 2 predicts a different body model, so its body error is approximate. Click to open at full size.</figcaption>
+  </figure>
+</section>
+
+<!-- ======================================================================= Use UniBody -->
+<hr class="part">
+<section id="use">
+  <div class="col">
+    <div class="eyebrow">Use it</div>
+    <h2>Run UniBody on your own photos</h2>
+    <p>The code takes any photo, finds the people in it and reconstructs all of them in one batch: a whole-body mesh for each person, hands included, and an overlay to check the result.</p>
+  </div>
+  <div class="use-cards">
+    <a class="use-card" href="https://github.com/DaraVaram/unibody">
+      <span class="uc-icon"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="#1f1c1b" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg></span>
+      <span class="uc-t">Code <span>on GitHub</span></span>
+      <span class="uc-u">github.com/DaraVaram/unibody</span>
+      <span class="uc-d">Inference code and a demo: person detection, UniBody on everyone at once, the meshes and an overlay. MIT License, except the SAM 3D Body code it builds on (SAM License).</span>
+    </a>
+    <a class="use-card" href="https://huggingface.co/DaraV/UniBody">
+      <span class="uc-icon"><img src="assets/hf-logo.svg" alt="" width="38" height="38"></span>
+      <span class="uc-t">Model <span>on Hugging Face</span></span>
+      <span class="uc-u">huggingface.co/DaraV/UniBody</span>
+      <span class="uc-d">UniBody's weights, released under the SAM License and the DINOv3 License, those of the SAM 3D Body weights and the DINOv3 encoder they derive from.</span>
+    </a>
+  </div>
+  <div class="cite-bib" style="max-width:var(--wide)">
+    <div class="p-head"><span class="mono">Quickstart (Python 3.12, a CUDA GPU)</span><button type="button" class="btn" data-copy="qs-pre">Copy</button></div>
+    <pre class="ptext" id="qs-pre" tabindex="0">git clone https://github.com/DaraVaram/unibody.git
+cd unibody
+python -m venv .venv &amp;&amp; source .venv/bin/activate
+pip install torch torchvision          <span class="c"># the build for your CUDA, see pytorch.org</span>
+pip install -r requirements.txt
+
+<span class="c"># Weights: UniBody, Meta's SAM 3D Body (gated: accept its license on Hugging Face first)</span>
+<span class="c"># and the YOLO11 pose detector, which finds the people and their wrists</span>
+hf auth login
+hf download DaraV/UniBody unibody.pt --local-dir checkpoints
+hf download facebook/sam-3d-body-dinov3 --local-dir checkpoints/sam-3d-body-dinov3
+wget -P checkpoints https://github.com/ultralytics/assets/releases/download/v8.3.0/yolo11m-pose.pt
+
+python demo.py --image photo.jpg</pre>
+  </div>
+  <h4>What you get</h4>
+  <ul class="plain out-list col">
+    <li><code>outputs/photo_unibody.npz</code>: a mesh for everyone in the photo (18,439 vertices each, in meters, in camera space), the faces, the 3D and 2D keypoints, the detections and the camera.</li>
+    <li><code>outputs/photo_overlay.jpg</code>: the photo with the meshes drawn over it.</li>
+    <li><code>--fast</code> compiles the model and runs it in bf16, the setting of the paper's timings (the first calls then take about a minute). <code>--device cpu</code> runs without a GPU, slowly.</li>
+  </ul>
+  <p class="col small muted">UniBody's checkpoint holds every weight it changed and loads on top of SAM 3D Body's, which still supplies the body model and the unchanged modules, so both are needed. The repository's README has the details.</p>
+</section>
+
+<!-- ======================================================================= Citation -->
+<hr class="part">
+<section id="cite">
+  <div class="col"><div class="eyebrow">Citation</div><h2>How to cite</h2>
+    <p>If UniBody is useful to you, please cite the paper:</p>
+    <p class="cite-text">D. Varam, T. Aminosharieh Najafi and D. Atienza, “UniBody: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body,” pre-print, 2026.</p>
+    <div class="cite-bib">
+      <div class="p-head"><span class="mono">BibTeX</span><button type="button" class="btn" data-copy="cite-pre">Copy</button></div>
+      <pre class="ptext" id="cite-pre" tabindex="0">@misc{varam2026unibody,
+  title  = {{UniBody}: One Decoder Is Enough for Label-Free Acceleration of {SAM} {3D} {Body}},
+  author = {Varam, Dara and Aminosharieh Najafi, Taraneh and Atienza, David},
+  year   = {2026},
+  note   = {Pre-print}
+}</pre>
+    </div>
+  </div>
+  <footer>
+    <p>UniBody builds on <a href="https://github.com/facebookresearch/sam-3d-body">SAM 3D Body</a> (Yang et al., 2026) and <a href="https://github.com/yangtiming/Fast-SAM-3D-Body">Fast SAM 3D Body</a> (Yang et al., 2026), uses the DINOv3 image encoder (Siméoni et al., 2026), and reconstructs people with the <a href="https://github.com/facebookresearch/MHR">Momentum Human Rig</a> (MHR, Apache License 2.0). Every number on this page comes from the paper, except the errors on Figure 3's photo.</p>
+    <p>The photos are from COCO (Lin et al., 2014) and COCO-WholeBody (Jin et al., 2020), each under the Flickr license COCO records for it. Figure 1: <a href="https://www.flickr.com/photos/kk/2243101628/">“AJ Woodworth”</a> by Kris Krug (<a href="https://creativecommons.org/licenses/by-sa/2.0/">CC BY-SA 2.0</a>; also Figure 5), <a href="https://www.flickr.com/photos/popculturegeek/5134639056/">“Marty McFly from Back to the Future”</a> by Doug Kline (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>; also Figure 2) and <a href="https://www.flickr.com/photos/redruth-rugby/4913716666/">“Redruth v St Ives 28”</a> by Redruth Rugby (<a href="https://creativecommons.org/licenses/by/2.0/">CC BY 2.0</a>). Figure 3: <a href="https://www.flickr.com/photos/russellede/5079131149/">“Line-Out”</a> by Russell Ede (<a href="https://creativecommons.org/licenses/by-nc/2.0/">CC BY-NC 2.0</a>). As its license requires, everything made from “AJ Woodworth” (its animations, stills and 3D views) is under CC BY-SA 2.0 as well.</p>
+    <p>This work has received funding from the Swiss State Secretariat for Education, Research and Innovation (SERI) under contract No. 24.00259, as part of STELEC (Sustainable Textile Electronics), which has received funding from the European Union's Horizon Europe research and innovation programme under grant agreement No. 101162257. We thank the Integrated Computing Platform (ICP) at EPFL for its service infrastructure, and the AIT Lab team at ETH Zürich for providing the EMDB dataset.</p>
+  </footer>
+</section>
+</main>
+</div>
+<div id="tip" hidden></div>
+<dialog class="tr-dlg" id="tr-dlg" aria-labelledby="dlg-name">
+  <div class="dlg-grid">
+    <div class="dlg-view">
+      <canvas tabindex="0" aria-label="3D view of the reconstruction. Drag or use the arrow keys to turn it; scroll, pinch or use plus and minus to zoom."></canvas>
+      <div class="dlg-help">Drag to turn it, scroll or pinch to zoom, double-click to reset</div>
+      <div class="dlg-ctl">
+        <div class="seg" role="group" aria-label="Part" id="dlg-part"><button type="button" aria-pressed="true" data-v="body">Body</button><button type="button" aria-pressed="false" data-v="hand">Hand</button></div>
+        <button type="button" class="btn" id="dlg-reset">Reset view</button>
+      </div>
+    </div>
+    <div class="dlg-info">
+      <div class="dlg-head"><span class="dlg-sw" id="dlg-sw"></span><h3 id="dlg-name"></h3></div>
+      <p class="dlg-role" id="dlg-role"></p>
+      <dl class="dlg-vals" id="dlg-vals"></dl>
+      <p class="dlg-model" id="dlg-model"></p>
+      <div class="dlg-photo"><img id="dlg-photo" src="media/trade/photo.jpg" alt="The photo every method reconstructs"><span>The photo (COCO-WholeBody validation set). Every reconstruction in Figure 5 is of it.</span></div>
+      <div class="dlg-nav"><button type="button" class="btn" id="dlg-prev"></button><button type="button" class="btn" id="dlg-next"></button></div>
+    </div>
+  </div>
+  <button type="button" class="dlg-x" id="dlg-x" aria-label="Close">×</button>
+</dialog>
+
+<script type="application/json" id="d-data">
+{
+  "speed": {
+    "people": [1, 4, 16, 64],
+    "time": {"sam": [507, 718, 1578, 4983], "fast": [101, 217, 675, 2521], "uni": [57, 89, 209, 705]},
+    "energy": {"sam": [73.0, 153, 443, 1458], "fast": [24.1, 70.7, 248, 962], "uni": [10.6, 24.5, 74.5, 269]},
+    "vs_fast": {"time": ["1.8", "2.4", "3.1", "3.6"], "energy": ["2.3", "2.9", "3.3", "3.6"]},
+    "vs_sam": {"time": ["8.9", "8.1", "7.5", "7.1"]}
+  },
+  "metrics": [
+    {"k": "ehf_all", "b": "EHF all", "n": "EHF, whole body", "d": "PA-PVE", "u": "mm", "low": true},
+    {"k": "ehf_body", "b": "EHF body", "n": "EHF, body", "d": "PA-PVE", "u": "mm", "low": true},
+    {"k": "ehf_hands", "b": "EHF hands", "n": "EHF, hands", "d": "PA-PVE", "u": "mm", "low": true},
+    {"k": "3dpw", "b": "3DPW", "n": "3DPW, body", "d": "PA-MPJPE", "u": "mm", "low": true},
+    {"k": "emdb", "b": "EMDB", "n": "EMDB, body", "d": "PA-MPJPE", "u": "mm", "low": true},
+    {"k": "panoptic", "b": "Panoptic hands", "n": "Panoptic, hands", "d": "PA-MPJPE", "u": "mm", "low": true},
+    {"k": "coco_hand", "b": "COCO hands", "n": "COCO-WholeBody, hands", "d": "NME", "u": "%", "low": true},
+    {"k": "coco_body", "b": "COCO body", "n": "COCO-WholeBody, body", "d": "PCK@0.05", "u": "%", "low": false}
+  ],
+  "methods": [
+    {"k": "osx", "n": "OSX-L", "c": "#e09985", "v": [48.7, 45.0, 16.2, 58.4, 77.5, 15.4, 64.4, 65.3], "t": [51, 36, 36], "e": [5.5, 5.4, 5.5]},
+    {"k": "sxb", "n": "SMPLer-X-B", "c": "#e8c97a", "v": [40.8, 38.4, 14.4, 50.7, 61.2, 14.7, 67.4, 56.1], "t": [22, 15, 15], "e": [2.2, 2.1, 2.1]},
+    {"k": "sxl", "n": "SMPLer-X-L", "c": "#a3c987", "v": [37.0, 36.0, 13.8, 48.3, 56.3, 13.1, 62.7, 60.1], "t": [26, 18, 18], "e": [3.3, 3.0, 3.0]},
+    {"k": "sxh", "n": "SMPLer-X-H", "c": "#78c2ba", "v": [42.5, 38.2, 13.8, 51.6, 62.5, 14.1, 59.7, 63.7], "t": [29, 20, 19], "e": [5.2, 3.9, 3.8]},
+    {"k": "aios", "n": "AiOS", "c": "#8cb0e3", "v": [31.8, 31.4, 12.7, 54.2, 64.2, 15.6, 37.9, 72.7], "t": [337, 250, 246], "e": [39.9, 36.8, 36.2]},
+    {"k": "mhmr", "n": "Multi-HMR 2", "c": "#d98cb3", "v": [null, null, null, null, null, 13.9, 54.1, null], "t": [51, 35, 33], "e": [9.8, 6.8, 6.6]},
+    {"k": "sam", "n": "SAM 3D Body", "c": "#9f8262", "v": [30.9, 26.8, 8.1, 35.2, 37.9, 6.2, 30.0, 82.1], "t": [490, 342, 346], "e": [76.2, 59.2, 57.5]},
+    {"k": "fast", "n": "Fast SAM 3D Body", "c": "#96989c", "v": [29.6, 26.5, 10.9, 35.1, 36.7, 8.3, 31.9, 82.3], "t": [106, 63, 62], "e": [25.4, 17.9, 17.9]},
+    {"k": "uni", "n": "UniBody", "c": "#6a1b9a", "v": [29.9, 26.8, 10.7, 34.9, 36.8, 8.5, 29.3, 82.6], "t": [58, 38, 38], "e": [10.9, 7.8, 8.0]}
+  ],
+  "gpus": ["A100", "H100", "H200"]
+}
+</script>
+<script>
+(function () {
+"use strict";
+var D = JSON.parse(document.getElementById("d-data").textContent);
+var NS = "http://www.w3.org/2000/svg";
+var REDUCE = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+function S(tag, attrs, parent) {
+  var e = document.createElementNS(NS, tag);
+  if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function H(tag, attrs, parent, text) {
+  var e = document.createElement(tag);
+  if (attrs) for (var k in attrs) e.setAttribute(k, attrs[k]);
+  if (text !== undefined && text !== null) e.textContent = text;
+  if (parent) parent.appendChild(e);
+  return e;
+}
+function fmtNum(v, dec) { return v >= 1000 ? v.toLocaleString("en-US") : (v >= 100 || !dec ? String(v) : v.toFixed(dec)); }
+function segment(el, onPick) {   // a group of toggle buttons: one pressed at a time
+  var bs = [].slice.call(el.querySelectorAll("button"));
+  bs.forEach(function (b) {
+    b.addEventListener("click", function () {
+      bs.forEach(function (o) { o.setAttribute("aria-pressed", o === b ? "true" : "false"); });
+      onPick(b.getAttribute("data-v"));
+    });
+  });
+}
+
+/* tooltip */
+var tip = document.getElementById("tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.hidden = false; moveTip(ev); }
+function moveTip(ev) {
+  var x, y;
+  if (ev.type === "focus") { var r = ev.target.getBoundingClientRect(); x = r.left + r.width / 2; y = r.top; }
+  else { x = ev.clientX; y = ev.clientY; }
+  var w = tip.offsetWidth, h = tip.offsetHeight;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, x + 14)) + "px";
+  tip.style.top = (y - h - 12 < 8 ? y + 18 : y - h - 12) + "px";
+}
+function hideTip() { tip.hidden = true; }
+
+/* the looping animations: each plays while it is on screen (unless paused by the reader), never with reduced motion */
+var PAUSE = '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="2.5" y="1.5" width="3.2" height="11" rx="1" fill="currentColor"/><rect x="8.3" y="1.5" width="3.2" height="11" rx="1" fill="currentColor"/></svg>';
+var PLAY = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 1.8v10.4c0 .6.6.9 1.1.6l8-5.2c.4-.3.4-.9 0-1.2l-8-5.2c-.5-.3-1.1 0-1.1.6Z" fill="currentColor"/></svg>';
+var FULL = '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1.8 5V1.8H5M9 1.8h3.2V5M12.2 9v3.2H9M5 12.2H1.8V9" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+var videos = [].slice.call(document.querySelectorAll("video.loop"));
+var vio = ("IntersectionObserver" in window) ? new IntersectionObserver(function (es) {
+  es.forEach(function (e) { e.target._visible = e.isIntersecting; e.target._sync(); });
+}, { threshold: 0.25 }) : null;
+videos.forEach(function (v) {
+  var wrap = v.parentNode, btn = wrap.querySelector(".vplay"), full = wrap.querySelector(".vfull");
+  v.muted = true;
+  v._userPaused = REDUCE;
+  v._visible = !vio;
+  function setBtn() {
+    var p = v.paused;
+    wrap.classList.toggle("paused", p);
+    btn.setAttribute("aria-label", p ? "Play animation" : "Pause animation");
+    btn.innerHTML = p ? PLAY : PAUSE;
+  }
+  v._sync = function () {
+    var shown = (v._visible || document.fullscreenElement === wrap) && v.offsetParent !== null;
+    if (shown && !v._userPaused) { var pr = v.play(); if (pr && pr.catch) pr.catch(setBtn); }
+    else if (!v.paused) v.pause();
+  };
+  btn.addEventListener("click", function () {
+    if (v.paused) { v._userPaused = false; var pr = v.play(); if (pr && pr.catch) pr.catch(setBtn); }
+    else { v._userPaused = true; v.pause(); }
+  });
+  // full screen: the animation and its buttons where the browser allows it, else the video alone (iPhone)
+  full.innerHTML = FULL;
+  full.addEventListener("click", function () {
+    if (document.fullscreenElement) { document.exitFullscreen(); return; }
+    if (wrap.requestFullscreen) wrap.requestFullscreen().then(function () { v._sync(); }, function () {});
+    else if (wrap.webkitRequestFullscreen) wrap.webkitRequestFullscreen();
+    else if (v.webkitEnterFullscreen) v.webkitEnterFullscreen();
+  });
+  v.addEventListener("play", setBtn); v.addEventListener("pause", setBtn);
+  setBtn();
+  if (vio) vio.observe(v); else v._sync();
+});
+document.addEventListener("fullscreenchange", function () {
+  var fs = document.fullscreenElement;
+  [].forEach.call(document.querySelectorAll(".vfull"), function (b) {
+    b.setAttribute("aria-label", fs && fs.contains(b) ? "Leave full screen" : "Show full screen");
+  });
+});
+
+/* Figure 1: pick the photo */
+var race = document.getElementById("race-video");
+segment(document.getElementById("race-pick"), function (id) {
+  race.parentNode.style.backgroundImage = "url(media/race-" + id + ".jpg)";
+  race.poster = "media/race-" + id + ".jpg";
+  race.src = "media/race-" + id + ".mp4";
+  race.load();
+  race._sync();
+});
+
+/* tab sets: Figure 2 (animation or the paper's figure) and the examples */
+function tabset(list, onShow) {
+  var tabs = [].slice.call(list.querySelectorAll('[role="tab"]'));
+  function show(t, focus) {
+    tabs.forEach(function (o) {
+      var on = o === t, panel = document.getElementById(o.getAttribute("aria-controls"));
+      o.setAttribute("aria-selected", on ? "true" : "false");
+      o.tabIndex = on ? 0 : -1;
+      panel.hidden = !on;
+    });
+    if (focus) t.focus();
+    if (onShow) onShow(t);
+    videos.forEach(function (v) { v._sync(); });
+  }
+  tabs.forEach(function (t, i) {
+    t.addEventListener("click", function () { show(t); });
+    t.addEventListener("keydown", function (ev) {
+      var d = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0;
+      if (d) { ev.preventDefault(); show(tabs[(i + d + tabs.length) % tabs.length], true); }
+    });
+  });
+  show(tabs[0]);
+}
+var sysCap = document.getElementById("sys-cap");
+tabset(document.getElementById("system-pick"), function (t) {
+  sysCap.innerHTML = sysCap.getAttribute(t.id === "sys-tab-paper" ? "data-paper" : "data-anim");
+});
+tabset(document.getElementById("ex-tabs"));
+
+/* Figure 4: time or energy per image, for 1 to 64 people */
+(function () {
+  var rows = [].slice.call(document.querySelectorAll("#speed-bars .hb-row"));
+  var sum = document.getElementById("speed-sum");
+  var st = { m: "time", i: 0 }, keys = ["sam", "fast", "uni"], shown = false;
+  function draw() {
+    var sp = D.speed, vals = keys.map(function (k) { return sp[st.m][k][st.i]; });
+    var max = Math.max.apply(null, vals), unit = st.m === "time" ? " ms" : " J";
+    rows.forEach(function (r, j) {
+      r.querySelector("i").style.width = shown ? "calc((100% - 86px) * " + (vals[j] / max).toFixed(4) + ")" : "0";
+      r.querySelector(".hb-v").textContent = fmtNum(vals[j], st.m === "time" ? 0 : 1) + unit;
+    });
+    var n = sp.people[st.i], who = n === 1 ? "one person" : n + " people";
+    var vsSam = sp.vs_sam[st.m] ? sp.vs_sam[st.m][st.i] : (vals[0] / vals[2]).toFixed(1), vsFast = sp.vs_fast[st.m][st.i];
+    sum.innerHTML = st.m === "time"
+      ? "UniBody is <b>" + vsFast + "×</b> faster than Fast SAM 3D Body and <b>" + vsSam + "×</b> faster than SAM 3D Body, for " + who + " per image."
+      : "UniBody needs <b>" + vsFast + "×</b> less GPU energy than Fast SAM 3D Body and <b>" + vsSam + "×</b> less than SAM 3D Body, for " + who + " per image.";
+  }
+  segment(document.getElementById("speed-metric"), function (v) { st.m = v; draw(); });
+  segment(document.getElementById("speed-people"), function (v) { st.i = +v; draw(); });
+  var host = document.getElementById("fig-speed");
+  if ("IntersectionObserver" in window && !REDUCE) {
+    draw();
+    var io = new IntersectionObserver(function (es) {
+      if (es[0].isIntersecting) { shown = true; io.disconnect(); requestAnimationFrame(draw); }
+    }, { threshold: 0.3 });
+    io.observe(host);
+  } else { shown = true; draw(); }
+})();
+
+/* Figure 6: error against time or energy per person, every method and benchmark */
+(function () {
+  var host = document.getElementById("explore");
+  var st = { m: 4, x: "t", g: 0 };
+  var M = D.methods, MET = D.metrics;
+  var mseg = document.getElementById("ex-metric");
+  MET.forEach(function (m, i) { H("button", { type: "button", "aria-pressed": i === st.m ? "true" : "false", "data-v": String(i) }, mseg, m.b); });
+  segment(mseg, function (v) { st.m = +v; draw(); });
+  segment(document.getElementById("ex-x"), function (v) { st.x = v; draw(); });
+  segment(document.getElementById("ex-gpu"), function (v) { st.g = +v; draw(); });
+
+  var svg, gAxes, gRegion, gPts, pts = {}, W0 = 0;
+  function build(W, Hh) {
+    host.textContent = "";
+    svg = S("svg", { width: W, height: Hh, viewBox: "0 0 " + W + " " + Hh }, host);
+    gAxes = S("g", { "class": "ax" }, svg);
+    gRegion = S("g", {}, svg);
+    gPts = S("g", {}, svg);
+    pts = {};
+    M.forEach(function (m) {
+      var g = S("g", { "class": "pt" + (m.k === "uni" ? " ours" : ""), tabindex: "0" }, gPts);
+      S("circle", { r: m.k === "uni" ? 9 : 7, fill: m.c }, g);
+      var t = S("text", {}, g); t.textContent = m.n;
+      g.addEventListener("mouseenter", function (ev) { showTip(ev, g._tip); });
+      g.addEventListener("mousemove", moveTip);
+      g.addEventListener("mouseleave", hideTip);
+      g.addEventListener("focus", function (ev) { showTip(ev, g._tip); });
+      g.addEventListener("blur", hideTip);
+      pts[m.k] = g;
+    });
+    gPts.appendChild(pts.uni);   // UniBody on top
+  }
+  function logTicks(lo, hi) {
+    var out = [], base = [1, 2, 5];
+    for (var p = -1; p <= 4; p++) base.forEach(function (b) { var v = b * Math.pow(10, p); if (v >= lo && v <= hi) out.push(v); });
+    return out;
+  }
+  function niceTicks(lo, hi, n) {
+    var span = hi - lo, step = Math.pow(10, Math.floor(Math.log10(span / n))), err = span / n / step;
+    step *= err >= 7.5 ? 10 : err >= 3.5 ? 5 : err >= 1.5 ? 2 : 1;
+    var out = []; for (var v = Math.ceil(lo / step) * step; v <= hi + 1e-9; v += step) out.push(+v.toFixed(6));
+    return out;
+  }
+  function draw() {
+    var W = Math.max(300, host.clientWidth), narrow = W < 520, Hh = narrow ? 340 : W < 700 ? 400 : 440;
+    host.classList.toggle("narrow", narrow);
+    if (!svg || W !== W0) { build(W, Hh); W0 = W; }
+    var met = MET[st.m], xs = st.x === "t" ? "t" : "e";
+    var vis = M.filter(function (m) { return m.v[st.m] !== null; });
+    var L = narrow ? 44 : 64, R = narrow ? 10 : 24, T = 34, B = narrow ? 44 : 52, pw = W - L - R, ph = Hh - T - B;
+    // x: log scale over the shown methods
+    var xv = vis.map(function (m) { return m[xs][st.g]; });
+    var xlo = Math.min.apply(null, xv) / 1.45, xhi = Math.max.apply(null, xv) * 1.45;
+    var X = function (v) { return L + pw * (Math.log(v) - Math.log(xlo)) / (Math.log(xhi) - Math.log(xlo)); };
+    // y: linear, with room on UniBody's better side for the shaded corner and its label
+    var yv = vis.map(function (m) { return m.v[st.m]; });
+    var ylo = Math.min.apply(null, yv), yhi = Math.max.apply(null, yv), pad = (yhi - ylo) * 0.1;
+    ylo -= pad; yhi += pad;
+    var uv = M[M.length - 1].v[st.m];
+    for (var it = 0; it < 3; it++) {
+      var need = 40 * (yhi - ylo) / ph;
+      if (met.low && uv - ylo < need) ylo = uv - need;
+      if (!met.low && yhi - uv < need) yhi = uv + need;
+    }
+    var Y = function (v) { return T + ph * (1 - (v - ylo) / (yhi - ylo)); };
+    // axes
+    gAxes.textContent = "";
+    niceTicks(ylo, yhi, 6).forEach(function (v) {
+      var y = Y(v); if (y < T - 1 || y > T + ph + 1) return;
+      S("line", { x1: L, x2: L + pw, y1: y, y2: y, "class": "gridline" }, gAxes);
+      var t = S("text", { x: L - 8, y: y + 4, "text-anchor": "end" }, gAxes); t.textContent = v;
+    });
+    logTicks(xlo, xhi).forEach(function (v) {
+      var x = X(v);
+      S("line", { x1: x, x2: x, y1: T, y2: T + ph, "class": "gridline" }, gAxes);
+      var t = S("text", { x: x, y: T + ph + 18, "text-anchor": "middle" }, gAxes); t.textContent = v;
+    });
+    S("rect", { x: L, y: T, width: pw, height: ph, fill: "none", "class": "axisline" }, gAxes);
+    var xt = S("text", { x: L + pw / 2, y: Hh - 10, "text-anchor": "middle", "class": "ax-title" }, gAxes);
+    xt.textContent = (xs === "t" ? "Time per person on one " : "GPU energy per person on one ") + D.gpus[st.g] + (xs === "t" ? " (ms, log scale)" : " (J, log scale)");
+    var yt = S("text", { x: narrow ? 2 : L - 52, y: T - 14, "text-anchor": "start", "class": "ax-title" }, gAxes);
+    yt.textContent = met.n + ": " + met.d + " (" + met.u + ")" + (narrow ? (met.low ? " ↓" : " ↑") : (met.low ? ", lower is better ↓" : ", higher is better ↑"));
+    // the corner that beats UniBody on both axes
+    gRegion.textContent = "";
+    var ux = X(M[M.length - 1][xs][st.g]), uy = Y(uv);
+    var ry = met.low ? uy : T, rh = met.low ? T + ph - uy : uy - T;
+    S("rect", { x: L, y: ry, width: ux - L, height: rh, "class": "region" }, gRegion);
+    S("path", { d: met.low ? "M" + L + "," + uy + "H" + ux + "V" + (T + ph) : "M" + L + "," + uy + "H" + ux + "V" + T, "class": "region-edge" }, gRegion);
+    var better = vis.filter(function (m) {
+      if (m.k === "uni") return false;
+      var bx = m[xs][st.g] < M[M.length - 1][xs][st.g];
+      var by = met.low ? m.v[st.m] < uv : m.v[st.m] > uv;
+      return bx && by;
+    });
+    var word = xs === "t" ? "Faster" : "Cheaper";
+    var rl = S("text", { x: L + 8, y: met.low ? T + ph - 9 : T + 17, "class": "region-lbl" }, gRegion);
+    rl.textContent = word + " and more accurate" + (narrow ? "" : " than UniBody") + ": " + (better.length ? better.map(function (m) { return m.n; }).join(", ") : "none");
+    var rlw = rl.getComputedTextLength ? rl.getComputedTextLength() : 300;
+    // points and labels; labels go where they overlap nothing placed so far
+    var boxes = [];
+    vis.forEach(function (m) { boxes.push({ x0: X(m[xs][st.g]) - 9, y0: Y(m.v[st.m]) - 9, x1: X(m[xs][st.g]) + 9, y1: Y(m.v[st.m]) + 9 }); });
+    boxes.push({ x0: L, y0: (met.low ? T + ph - 24 : T + 2), x1: L + 12 + rlw, y1: (met.low ? T + ph - 2 : T + 24) });
+    var order = vis.slice().sort(function (a, b) { return a.k === "uni" ? -1 : b.k === "uni" ? 1 : 0; });
+    M.forEach(function (m) {
+      var g = pts[m.k], on = m.v[st.m] !== null;
+      g.style.opacity = on ? 1 : 0;
+      g.style.pointerEvents = on ? "" : "none";
+      if (on) g.removeAttribute("aria-hidden"); else g.setAttribute("aria-hidden", "true");
+      g.tabIndex = on ? 0 : -1;
+    });
+    order.forEach(function (m) {
+      var g = pts[m.k], x = X(m[xs][st.g]), y = Y(m.v[st.m]);
+      g.style.transform = "translate(" + x.toFixed(1) + "px," + y.toFixed(1) + "px)";
+      var t = g.querySelector("text"), w = t.getComputedTextLength ? t.getComputedTextLength() : m.n.length * 7, h = 14;
+      var cands = [[13, 4.5, "start"], [-13, 4.5, "end"], [0, -14, "middle"], [0, 23, "middle"], [13, -10, "start"], [13, 18, "start"], [-13, -10, "end"], [-13, 18, "end"]];
+      var pick = cands[0], best = Infinity;
+      cands.forEach(function (c) {
+        var x0 = c[2] === "start" ? x + c[0] : c[2] === "end" ? x + c[0] - w : x - w / 2;
+        var bx = { x0: x0 - 2, y0: y + c[1] - h + 3, x1: x0 + w + 2, y1: y + c[1] + 3 };
+        var cost = 0;
+        boxes.forEach(function (o) {
+          var ox = Math.max(0, Math.min(bx.x1, o.x1) - Math.max(bx.x0, o.x0)), oy = Math.max(0, Math.min(bx.y1, o.y1) - Math.max(bx.y0, o.y0));
+          cost += ox * oy;
+        });
+        if (bx.x0 < L || bx.x1 > L + pw || bx.y0 < T || bx.y1 > T + ph) cost += 5000;
+        if (cost < best - 0.5) { best = cost; pick = c; pick._b = bx; }
+      });
+      t.setAttribute("x", pick[0]); t.setAttribute("y", pick[1]); t.setAttribute("text-anchor", pick[2]);
+      boxes.push(pick._b);
+      var unitX = xs === "t" ? " ms" : " J";
+      g._tip = "<b>" + m.n + "</b><br>" + met.n + ": " + m.v[st.m] + " " + met.u + "<br>" + m[xs][st.g] + unitX + " per person (" + D.gpus[st.g] + ")";
+      g.setAttribute("aria-label", m.n + ": " + met.n + " " + m.v[st.m] + " " + met.u + ", " + m[xs][st.g] + unitX + " per person on the " + D.gpus[st.g]);
+    });
+  }
+  draw();
+  var rt;
+  window.addEventListener("resize", function () { clearTimeout(rt); rt = setTimeout(function () { if (Math.max(300, host.clientWidth) !== W0) draw(); }, 150); });
+
+  // the table of numbers behind Figures 5 and 6
+  var tbl = document.getElementById("num-table");
+  var hr = H("tr", {}, tbl.tHead);
+  H("th", {}, hr, "Method");
+  MET.forEach(function (m) { H("th", { "class": "num" }, hr, m.b + (m.low ? " ↓" : " ↑")); });
+  H("th", { "class": "num" }, hr, "ms ↓"); H("th", { "class": "num" }, hr, "J ↓");
+  var cols = MET.map(function (m, i) { return { get: function (r) { return r.v[i]; }, low: m.low }; })
+    .concat([{ get: function (r) { return r.t[0]; }, low: true }, { get: function (r) { return r.e[0]; }, low: true }]);
+  var bestv = cols.map(function (c) {
+    var vs = M.map(c.get).filter(function (v) { return v !== null; });
+    return c.low ? Math.min.apply(null, vs) : Math.max.apply(null, vs);
+  });
+  M.forEach(function (r) {
+    var tr = H("tr", r.k === "uni" ? { "class": "ours" } : {}, tbl.tBodies[0]);
+    H("td", {}, tr, r.n);
+    cols.forEach(function (c, j) {
+      var v = c.get(r);
+      H("td", { "class": "num" + (v === bestv[j] ? " best" : "") }, tr, v === null ? "–" : (j < MET.length ? v.toFixed(1) : String(v)));
+    });
+  });
+})();
+
+/* Figure 5: error against time per person, every point that method's own turning 3D reconstruction of one photo.
+   The meshes (media/trade, written by tools/export_meshes.py) are drawn with WebGL in the paper's studio light. The
+   build-up plays once, the first time the chart is on screen; after that the tabs glide between body and hands, and
+   a click opens a reconstruction in a larger view to turn and zoom, next to its values. Without WebGL or the mesh
+   files, the figure shows the animation instead. */
+(function () {
+  var fig = document.getElementById("fig-tradeoff");
+  if (!fig) return;
+  var box = fig.querySelector(".tr-box"), host = document.getElementById("tr-chart");
+  var under = host.querySelector(".tr-under"), over = host.querySelector(".tr-over"), cv = host.querySelector(".tr-gl");
+  var hitsEl = host.querySelector(".tr-hits"), inset = host.querySelector(".tr-inset");
+  var tabs = [].slice.call(document.querySelectorAll("#tr-tabs [role=tab]"));
+  var MI = {}, BY = {};
+  D.metrics.forEach(function (m, i) { MI[m.k] = i; });
+  D.methods.forEach(function (m) { BY[m.n] = m; });
+  var PARTS = ["body", "hand"];
+  var PART = {
+    body: { t: "Body", s: "error on EMDB (PA-MPJPE, mm), lower is better", lo: 32, hi: 82, ticks: [40, 50, 60, 70, 80],
+            dt: "Body error, EMDB", dd: "PA-MPJPE, lower is better", tip: "EMDB, body", aria: "body error on EMDB" },
+    hand: { t: "Hands", s: "error on EHF (PA-PVE of the hands, mm), lower is better", lo: 7, hi: 17.5, ticks: [8, 10, 12, 14, 16],
+            dt: "Hand error, EHF", dd: "PA-PVE of the hands, lower is better", tip: "EHF, hands", aria: "hand error on EHF" }
+  };
+  // where a reconstruction sits around its point, in tile sizes (its centre); the others stand on their point
+  var OFF = {
+    body: { "OSX-L": [0.74, 0.16], "SMPLer-X-B": [-0.29, -0.79], "SMPLer-X-H": [0.45, -0.79], "SMPLer-X-L": [0, 0.71] },
+    hand: { "OSX-L": [0.81, 0.19], "SMPLer-X-B": [-0.375, -0.78], "SMPLer-X-H": [0.53, -0.78], "SMPLer-X-L": [0, 0.69] }
+  };
+  var ROLE = { "UniBody": "Ours: one decoder, and a third of the vision tokens.",
+               "Fast SAM 3D Body": "UniBody's teacher: SAM 3D Body made faster, without retraining.",
+               "SAM 3D Body": "The original model." };
+  var TMIN = 15, TMAX = 700, XT = [20, 50, 100, 200, 500], SPIN = 0.7, MORPH = 1.3, OURS = "#6a1b9a";
+  var MESH = null, DAT = [], N = 0, UNI = -1, ORDER = [], DRAW = [], HALF = {}, G = null, L = null, E = null, EL = [], POS = [], LAB = [];
+  var APPEAR = [], POP = 0.45, REG0 = 0, REG = 0.9, END = 0;
+  var st = { u: 0, u0: 0, u1: 0, ut: 0, introT: 0, done: REDUCE, visible: false, raf: 0, last: 0, angle: 0, svg: true };
+  var FULLI = { chrome: 1, region: 1, show: function () { return 1; } };
+  var NONE = { chrome: 0, region: 0, show: function () { return 0; } };
+
+  function clamp01(x) { return x < 0 ? 0 : x > 1 ? 1 : x; }
+  function smooth(x) { x = clamp01(x); return x * x * (3 - 2 * x); }
+  function rgb(c, k) { return "rgb(" + c.map(function (x) { return Math.round(255 * x * k); }).join(",") + ")"; }
+  function set(e, a) { for (var k in a) e.setAttribute(k, a[k]); }
+  function txt(parent, attrs, s) { var e = S("text", attrs, parent); e.textContent = s; return e; }
+  function fail() {
+    box.classList.add("fail"); fig.classList.add("tr-failed");
+    var v = box.querySelector("video"); if (v && v._sync) v._sync();
+  }
+
+  /* 4x4 matrices, column-major */
+  function m4mul(a, b) {
+    var o = new Float32Array(16);
+    for (var c = 0; c < 4; c++) for (var r = 0; r < 4; r++) {
+      var s = 0; for (var k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s;
+    }
+    return o;
+  }
+  function m4rotY(t) { var c = Math.cos(t), s = Math.sin(t); return new Float32Array([c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]); }
+  function m4rotX(t) { var c = Math.cos(t), s = Math.sin(t); return new Float32Array([1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]); }
+  function m4tr(x, y, z) { return new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1]); }
+  function m4ortho(h) { return new Float32Array([1 / h, 0, 0, 0, 0, 1 / h, 0, 0, 0, 0, -1 / 3, 0, 0, 0, 0, 1]); }
+  function m4persp(fy, asp, n, f) {
+    var t = 1 / Math.tan(fy / 2);
+    return new Float32Array([t / asp, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]);
+  }
+
+  /* the renderer: smooth normals, and the paper's three-point studio light fixed to the camera (key, fill, rim,
+     a soft highlight and a Fresnel rim); the inside of a cut-out hand in a flat dark tone of its colour */
+  var VS = "attribute vec3 aP;attribute vec3 aN;uniform mat4 uMV;uniform mat4 uPr;uniform mat3 uNm;" +
+    "varying vec3 vN;varying vec3 vV;void main(){vec4 p=uMV*vec4(aP,1.0);vV=-p.xyz;vN=uNm*aN;gl_Position=uPr*p;}";
+  var FS = "precision mediump float;uniform vec3 uC;uniform float uA;uniform float uO;varying vec3 vN;varying vec3 vV;" +
+    "void main(){if(!gl_FrontFacing){gl_FragColor=vec4(uC*0.38*uA,uA);return;}" +
+    "vec3 n=normalize(vN);vec3 v=normalize(mix(vV,vec3(0.0,0.0,1.0),uO));" +
+    "vec3 lk=normalize(vec3(0.42,0.58,0.70));vec3 lf=normalize(vec3(-0.68,0.18,0.71));vec3 lr=normalize(vec3(0.0,0.82,-0.57));" +
+    "float dk=clamp(dot(n,lk),0.0,1.0);float df=pow(clamp(dot(n,lf)*0.5+0.5,0.0,1.0),1.4);float dr=clamp(dot(n,lr),0.0,1.0);" +
+    "float sp=pow(clamp(dot(n,normalize(lk+v)),0.0,1.0),28.0);float fr=pow(1.0-clamp(dot(n,v),0.0,1.0),2.6);" +
+    "vec3 c=0.24*uC+0.68*dk*uC*vec3(1.03,1.01,0.97)+0.28*df*uC*vec3(0.86,0.93,1.04)+0.14*sp*vec3(1.03,1.01,0.97)" +
+    "+(0.16*fr+0.10*dr)*vec3(0.96,0.98,1.02);c=pow(clamp(c,0.0,1.0),vec3(0.96));gl_FragColor=vec4(c*uA,uA);}";
+  function renderer(canvas) {
+    var gl = null;
+    try { gl = canvas.getContext("webgl", { alpha: true, premultipliedAlpha: true, antialias: true }) || canvas.getContext("experimental-webgl"); } catch (e) { gl = null; }
+    if (!gl) return null;
+    function shader(type, src) {
+      var s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+    var pr = gl.createProgram();
+    gl.attachShader(pr, shader(gl.VERTEX_SHADER, VS)); gl.attachShader(pr, shader(gl.FRAGMENT_SHADER, FS)); gl.linkProgram(pr);
+    if (!gl.getProgramParameter(pr, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(pr));
+    gl.useProgram(pr);
+    var loc = {};
+    ["aP", "aN"].forEach(function (k) { loc[k] = gl.getAttribLocation(pr, k); gl.enableVertexAttribArray(loc[k]); });
+    ["uMV", "uPr", "uNm", "uC", "uA", "uO"].forEach(function (k) { loc[k] = gl.getUniformLocation(pr, k); });
+    gl.enable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    var bufs = [];
+    function buf(target, data) { var b = gl.createBuffer(); gl.bindBuffer(target, b); gl.bufferData(target, data, gl.STATIC_DRAW); return b; }
+    return {
+      gl: gl,
+      draw: function (i, part, mv, proj, alpha, ortho) {
+        var M = MESH[i], b = bufs[i] || (bufs[i] = { p: buf(gl.ARRAY_BUFFER, M.pos), n: buf(gl.ARRAY_BUFFER, M.nor),
+          body: buf(gl.ELEMENT_ARRAY_BUFFER, M.idx), hand: buf(gl.ELEMENT_ARRAY_BUFFER, M.hidx) });
+        var count = part === "hand" ? M.hidx.length : M.idx.length;
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.p); gl.vertexAttribPointer(loc.aP, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ARRAY_BUFFER, b.n); gl.vertexAttribPointer(loc.aN, 3, gl.FLOAT, false, 0, 0);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, part === "hand" ? b.hand : b.body);
+        gl.uniformMatrix4fv(loc.uMV, false, mv); gl.uniformMatrix4fv(loc.uPr, false, proj);
+        gl.uniformMatrix3fv(loc.uNm, false, new Float32Array([mv[0], mv[1], mv[2], mv[4], mv[5], mv[6], mv[8], mv[9], mv[10]]));
+        gl.uniform3fv(loc.uC, M.col); gl.uniform1f(loc.uA, alpha); gl.uniform1f(loc.uO, ortho ? 1 : 0);
+        if (alpha < 0.999) {   // fading: lay down depth first, so only the front surface is blended
+          gl.colorMask(false, false, false, false); gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+          gl.colorMask(true, true, true, true); gl.depthFunc(gl.LEQUAL);
+        }
+        gl.drawElements(gl.TRIANGLES, count, gl.UNSIGNED_SHORT, 0);
+        gl.depthFunc(gl.LESS);
+      }
+    };
+  }
+
+  /* the mesh files: int16 vertices with a scale per mesh, uint16 faces per body model, the hand as face numbers */
+  function normals(p, f) {
+    var n = new Float32Array(p.length), i, k;
+    for (i = 0; i < f.length; i += 3) {
+      var a = f[i] * 3, b = f[i + 1] * 3, c = f[i + 2] * 3;
+      var ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      var vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      for (k = 0; k < 3; k++) { var j = f[i + k] * 3; n[j] += nx; n[j + 1] += ny; n[j + 2] += nz; }
+    }
+    for (i = 0; i < n.length; i += 3) { var l = Math.hypot(n[i], n[i + 1], n[i + 2]) || 1; n[i] /= l; n[i + 1] /= l; n[i + 2] /= l; }
+    return n;
+  }
+  function decode(man, bin) {
+    var topo = {};
+    Object.keys(man.topologies).forEach(function (k) { var T = man.topologies[k]; topo[k] = { f: new Uint16Array(bin, T.faces, T.nf * 3), nv: T.nv }; });
+    return man.methods.map(function (m) {
+      var T = topo[m.topo], q = new Int16Array(bin, m.verts, T.nv * 3), pos = new Float32Array(T.nv * 3), rad = 0, i;
+      for (i = 0; i < pos.length; i++) pos[i] = q[i] * m.scale;
+      for (i = 0; i < pos.length; i += 3) rad = Math.max(rad, Math.hypot(pos[i], pos[i + 1], pos[i + 2]));
+      var hf = new Uint16Array(bin, m.hand, m.nhand), hidx = new Uint16Array(m.nhand * 3);
+      for (i = 0; i < m.nhand; i++) { for (var k = 0; k < 3; k++) hidx[3 * i + k] = T.f[3 * hf[i] + k]; }
+      return { m: m, pos: pos, nor: normals(pos, T.f), idx: T.f, hidx: hidx, rad: rad, nv: T.nv, col: new Float32Array(m.color) };
+    });
+  }
+
+  /* layout: the paper's axes; reconstructions all at one scale (one for bodies, one for hands) */
+  function build() {
+    var W = Math.max(300, Math.round(host.clientWidth)), narrow = W < 640;
+    var l = narrow ? 34 : 56, r = narrow ? 8 : 16, t = narrow ? 68 : 62, b = narrow ? 46 : 54;
+    var pw = W - l - r, ph = Math.round(pw * (narrow ? 1.15 : 0.47)), Ht = t + ph + b;
+    L = { W: W, Ht: Ht, l: l, t: t, pw: pw, ph: ph, narrow: narrow, dpr: Math.min(window.devicePixelRatio || 1, 2),
+          tile: { body: pw * (narrow ? 0.19 : 0.12), hand: pw * (narrow ? 0.165 : 0.1) } };
+    L.s = { body: L.tile.body / (2 * HALF.body), hand: L.tile.hand / (2 * HALF.hand) };
+    L.gap = Math.max(4, L.tile.body * 0.07);
+    L.x = function (ms) { return l + (Math.log(ms) - Math.log(TMIN)) / (Math.log(TMAX) - Math.log(TMIN)) * pw; };
+    L.y = function (p, v) { return t + ph - (v - PART[p].lo) / (PART[p].hi - PART[p].lo) * ph; };
+    host.classList.toggle("narrow", narrow);
+    host.style.height = Ht + "px";
+    cv.width = Math.round(W * L.dpr); cv.height = Math.round(Ht * L.dpr);
+    cv.style.width = W + "px"; cv.style.height = Ht + "px";
+    [under, over].forEach(function (s) {
+      set(s, { width: W, height: Ht, viewBox: "0 0 " + W + " " + Ht });
+      while (s.firstChild) s.removeChild(s.firstChild);
+    });
+    hitsEl.textContent = "";
+    E = { yt: {}, ti: {} };
+    E.region = S("rect", { "class": "tr-region" }, under);
+    E.rTop = S("line", { "class": "tr-redge" }, under);
+    E.rSide = S("line", { "class": "tr-redge" }, under);
+    E.rLab = S("text", { "class": "tr-rlab" }, under);
+    if (narrow) {
+      txtSpan(E.rLab, { x: l + 8 }, "Faster and more");
+      txtSpan(E.rLab, { x: l + 8, dy: "1.25em" }, "accurate: none");
+    } else E.rLab.textContent = "Faster and more accurate than UniBody: none";
+    E.axes = S("g", { "class": "tr-ax" }, under);
+    S("line", { "class": "tr-axl", x1: l, y1: t - 6, x2: l, y2: t + ph }, E.axes);
+    S("line", { "class": "tr-axl", x1: l, y1: t + ph, x2: l + pw, y2: t + ph }, E.axes);
+    XT.forEach(function (v) {
+      var x = L.x(v);
+      S("line", { "class": "tr-axl", x1: x, x2: x, y1: t + ph, y2: t + ph + 5 }, E.axes);
+      txt(E.axes, { x: x, y: t + ph + 19, "text-anchor": "middle" }, String(v));
+    });
+    txt(E.axes, { "class": "tr-xt", x: l + pw / 2, y: t + ph + 41, "text-anchor": "middle" },
+        narrow ? "Time per person, one A100 (ms, log scale)" : "Time per person on one A100 (ms, log scale)");
+    PARTS.forEach(function (p) {
+      var g = E.yt[p] = S("g", { "class": "tr-ax" }, under);
+      PART[p].ticks.forEach(function (v) {
+        var y = L.y(p, v);
+        S("line", { "class": "tr-axl", x1: l - 5, x2: l, y1: y, y2: y }, g);
+        txt(g, { x: l - 8, y: y + 4, "text-anchor": "end" }, String(v));
+      });
+      var h = E.ti[p] = S("text", { x: narrow ? 0 : l, y: narrow ? 20 : 28 }, under);
+      txtSpan(h, { "class": "tr-tt" }, PART[p].t);
+      txtSpan(h, narrow ? { "class": "tr-ts", x: 0, dy: "1.5em" } : { "class": "tr-ts", dx: 10 }, PART[p].s);
+    });
+    EL = DAT.map(function (d, i) {
+      var el = {};
+      el.halo = S("rect", { "class": "tr-halo", rx: 10 }, under);
+      el.lead = S("line", { "class": "tr-lead", opacity: 0 }, under);
+      el.pt = S("circle", { "class": "tr-pt", r: d.ours ? (narrow ? 6 : 8) : (narrow ? 4.5 : 6), fill: d.ours ? OURS : rgb(d.c, 0.85) }, over);
+      el.name = txt(over, { "class": "tr-name" + (d.ours ? " ours" : ""), "text-anchor": "middle", fill: d.ours ? OURS : rgb(d.c, 0.62) }, d.n);
+      el.w = (el.name.getComputedTextLength && el.name.getComputedTextLength()) || d.n.length * (narrow ? 6 : 7.5);
+      el.btn = H("button", { type: "button" }, hitsEl);
+      el.dot = H("button", { type: "button", tabindex: "-1", "aria-hidden": "true" }, hitsEl);
+      [el.btn, el.dot].forEach(function (b) {
+        b.addEventListener("click", function () { hideTip(); openDlg(i); });
+        b.addEventListener("mouseenter", function (ev) { el.halo.classList.add("on"); showTip(ev, tipHtml(i)); });
+        b.addEventListener("mousemove", moveTip);
+        b.addEventListener("mouseleave", function () { el.halo.classList.remove("on"); hideTip(); });
+      });
+      el.btn.addEventListener("focus", function (ev) { el.halo.classList.add("on"); showTip(ev, tipHtml(i)); });
+      el.btn.addEventListener("blur", function () { el.halo.classList.remove("on"); hideTip(); });
+      return el;
+    });
+    inset.hidden = narrow;
+    if (!narrow) {
+      var iw = Math.round(W * 0.085);
+      inset.style.width = iw + "px"; inset.style.left = (W - r - iw - 4) + "px"; inset.style.top = (t + 4) + "px";
+      inset.querySelector(".ph").style.height = Math.round(iw * 1.25) + "px";
+    }
+    labels();
+    st.svg = true;
+  }
+  function txtSpan(parent, attrs, s) { var e = S("tspan", attrs, parent); e.textContent = s; return e; }
+  function partNow() { return st.u1 > 0.5 ? "hand" : "body"; }
+  function errOf(d, p) { return (p === "hand" ? d.hand : d.body).toFixed(1); }
+  function tipHtml(i) {
+    var d = DAT[i], p = partNow();
+    return "<b>" + d.n + "</b><br>" + PART[p].tip + ": " + errOf(d, p) + " mm<br>" + d.t + " ms per person (A100)" +
+      '<span class="tip-k">Click to inspect it in 3D</span>';
+  }
+  function labels() {
+    var p = partNow();
+    EL.forEach(function (el, i) {
+      var d = DAT[i];
+      el.btn.setAttribute("aria-label", d.n + ": " + PART[p].aria + " " + errOf(d, p) + " mm, " + d.t +
+        " ms per person. Open the 3D view.");
+    });
+  }
+
+  /* each reconstruction's extent over its turn (px, around its centre), and where it sits for a mix u of the two parts */
+  function geom(i, p) {
+    var e = p === "body" ? MESH[i].m.body_ext : MESH[i].m.hand_ext, s = L.s[p];
+    return { hw: e[0] * s, top: -e[2] * s, bot: -e[1] * s };
+  }
+  function offs(i, p, g) {
+    var o = OFF[p][DAT[i].n];
+    return o ? [o[0] * L.tile[p], o[1] * L.tile[p]] : [0, -((g.bot - g.top) / 2 + L.gap)];
+  }
+  function place(i, u) {
+    var d = DAT[i], gb = geom(i, "body"), gh = geom(i, "hand"), ob = offs(i, "body", gb), oh = offs(i, "hand", gh);
+    var px = L.x(d.t), py = L.y("body", d.body) * (1 - u) + L.y("hand", d.hand) * u;
+    var hw = gb.hw * (1 - u) + gh.hw * u, hh = ((gb.bot - gb.top) * (1 - u) + (gh.bot - gh.top) * u) / 2;
+    var cx = Math.max(hw + 2, Math.min(L.W - hw - 2, px + ob[0] * (1 - u) + oh[0] * u));
+    var cy = Math.max(hh + 2, py + ob[1] * (1 - u) + oh[1] * u);
+    return { px: px, py: py, cx: cx, cy: cy, dx: cx - px, dy: cy - py, hw: hw, hh: hh, gb: gb, gh: gh };
+  }
+
+  /* the build-up: axes, then one method after another (UniBody last), then the empty corner. It plays once. */
+  function intro(now) {
+    if (st.done) return FULLI;
+    if (!st.introT) return NONE;
+    var s = (now - st.introT) / 1000;
+    if (s >= END) { st.done = true; return FULLI; }
+    return { chrome: smooth(s / 0.6), region: clamp01((s - REG0) / REG), show: function (i) { return smooth((s - APPEAR[i]) / POP); } };
+  }
+  function pos(b, x, y, w, h, vis) { var s = b.style; s.left = x + "px"; s.top = y + "px"; s.width = w + "px"; s.height = h + "px"; s.visibility = vis; }
+  function svgPaint(I) {
+    var u = st.u, wb = clamp01(1 - 2 * u), wh = clamp01(2 * u - 1), i;
+    E.axes.setAttribute("opacity", I.chrome);
+    PARTS.forEach(function (p) { var w = I.chrome * (p === "body" ? wb : wh); E.yt[p].setAttribute("opacity", w); E.ti[p].setAttribute("opacity", w); });
+    for (i = 0; i < N; i++) {
+      var a = I.show(i), P = place(i, u), el = EL[i];
+      P.a = a; P.lift = (1 - a) * L.tile.body * 0.12; POS[i] = P;
+      var cy = P.cy + P.lift, lead = false;
+      // the leader: from the point to the edge of the reconstruction's extent
+      var k = Math.min(P.hw / Math.max(Math.abs(P.dx), 1e-6), P.hh / Math.max(Math.abs(P.dy), 1e-6));
+      if (k < 1 && a > 0) {
+        var ex = P.cx - P.dx * k, ey = cy - P.dy * k, n = Math.hypot(ex - P.px, ey - P.py);
+        if (n > 12) { lead = true; set(el.lead, { x1: P.px, y1: P.py, x2: ex - (ex - P.px) / n * 4, y2: ey - (ey - P.py) / n * 4, opacity: a }); }
+      }
+      if (!lead) el.lead.setAttribute("opacity", 0);
+      set(el.pt, { cx: P.px, cy: P.py, opacity: a });
+      var below = P.dy > 0 && Math.abs(P.dx) < P.hw;
+      LAB[i] = { x: P.cx, y: below ? cy + P.hh + (L.narrow ? 12 : 16) : cy - P.hh - 6, a: a };
+      set(el.halo, { x: P.cx - P.hw - 6, y: cy - P.hh - 6, width: 2 * P.hw + 12, height: 2 * P.hh + 12 });
+      var vis = a > 0.3 ? "visible" : "hidden";
+      pos(el.btn, P.cx - P.hw - 4, cy - P.hh - 4, 2 * P.hw + 8, 2 * P.hh + 8, vis);
+      pos(el.dot, P.px - 11, P.py - 11, 22, 22, vis);
+    }
+    // names: where one would cover another (UniBody's first), it moves under its point
+    var fs = L.narrow ? 11 : 13.5, boxes = [];
+    [UNI].concat(ORDER.filter(function (j) { return j !== UNI; })).forEach(function (j) {
+      var w = EL[j].w, P = POS[j];
+      function at(x, y) { x = Math.max(w / 2 + 2, Math.min(L.W - w / 2 - 2, x)); return { x: x, y: y, b: [x - w / 2 - 1, y - fs, x + w / 2 + 1, y + 3] }; }
+      function hit(c) { return boxes.some(function (o) { return c.b[0] < o[2] && c.b[2] > o[0] && c.b[1] < o[3] && c.b[3] > o[1]; }); }
+      var c = at(LAB[j].x, LAB[j].y);
+      if (hit(c)) { var alt = at(Math.max(P.px, POS[UNI].px + w / 2 + 6), P.py + fs + 8); if (!hit(alt) && alt.y < L.t + L.ph - 2) c = alt; }
+      boxes.push(c.b);
+      set(EL[j].name, { x: c.x, y: c.y, opacity: LAB[j].a });
+    });
+    // the corner both faster and more accurate than UniBody: it grows from UniBody's point, and stays empty
+    var U = POS[UNI], g = smooth(I.region), bot = L.t + L.ph, on = g > 0 ? 1 : 0;
+    var xl = U.px - (U.px - L.l) * g, yb = U.py + (bot - U.py) * g;
+    set(E.region, { x: xl, y: U.py, width: U.px - xl, height: yb - U.py, opacity: on });
+    set(E.rTop, { x1: xl, y1: U.py, x2: U.px, y2: U.py, opacity: on });
+    set(E.rSide, { x1: U.px, y1: U.py, x2: U.px, y2: yb, opacity: on });
+    set(E.rLab, { x: L.l + 8, y: bot - (L.narrow ? 22 : 10), opacity: smooth((I.region - 0.6) / 0.4) });
+    if (!L.narrow) { inset.style.opacity = I.chrome; inset.querySelector(".hand").style.opacity = smooth((u - 0.3) / 0.4); }
+  }
+  function glPaint() {
+    var gl = G.gl, dpr = L.dpr, u = st.u, w = { body: clamp01(1 - u / 0.4), hand: clamp01((u - 0.6) / 0.4) };
+    gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, cv.width, cv.height);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.enable(gl.SCISSOR_TEST);
+    var rot = m4rotY(st.angle);
+    DRAW.forEach(function (i) {
+      var P = POS[i];
+      if (!P || P.a <= 0.01) return;
+      PARTS.forEach(function (p) {
+        var a = P.a * w[p];
+        if (a <= 0.01) return;
+        var g = p === "body" ? P.gb : P.gh, T = L.tile[p], my = P.cy + P.lift - (g.top + g.bot) / 2;
+        var x0 = Math.round((P.cx - T / 2) * dpr), y0 = Math.round((L.Ht - my - T / 2) * dpr), sz = Math.round(T * dpr);
+        gl.viewport(x0, y0, sz, sz); gl.scissor(x0, y0, sz, sz); gl.clear(gl.DEPTH_BUFFER_BIT);
+        var c = p === "hand" ? MESH[i].m.hand_center : [0, 0, 0];
+        G.draw(i, p, m4mul(rot, m4tr(-c[0], -c[1], -c[2])), m4ortho(HALF[p]), a, true);
+      });
+    });
+  }
+  function frame(now) {
+    st.raf = 0;
+    var dt = st.last ? Math.min(0.05, (now - st.last) / 1000) : 0;
+    st.last = now;
+    if (!REDUCE) st.angle += dt * SPIN;
+    var busy = !st.done && st.introT > 0;
+    if (st.ut) {
+      var k = (now - st.ut) / 1000 / MORPH;
+      if (k >= 1) { st.u = st.u1; st.ut = 0; } else { st.u = st.u0 + (st.u1 - st.u0) * smooth(k); busy = true; }
+      st.svg = true;
+    }
+    if (busy || st.svg) { svgPaint(intro(now)); st.svg = false; }
+    glPaint();
+    if (st.visible && !document.hidden && !dlg.open && (!REDUCE || busy)) st.raf = requestAnimationFrame(frame);
+    else st.last = 0;
+  }
+  function kick() { if (!st.raf && L) st.raf = requestAnimationFrame(frame); }
+
+  function setPart(p, focus) {
+    tabs.forEach(function (b) {
+      var on = b.getAttribute("data-v") === p;
+      b.setAttribute("aria-selected", on ? "true" : "false"); b.tabIndex = on ? 0 : -1;
+      if (on && focus) b.focus();
+    });
+    host.setAttribute("aria-labelledby", "tr-tab-" + p);
+    var to = p === "hand" ? 1 : 0;
+    if (to === st.u1) return;
+    st.done = true;   // a switch during the build-up finishes it
+    st.u0 = st.u; st.u1 = to;
+    if (REDUCE) { st.u = to; st.ut = 0; } else st.ut = performance.now();
+    st.svg = true; labels(); hideTip(); kick();
+  }
+
+  function init(man, bin) {
+    MESH = decode(man, bin);
+    N = MESH.length;
+    DAT = MESH.map(function (M) {
+      var d = BY[M.m.name];
+      return { n: d.n, c: M.m.color, body: d.v[MI.emdb], hand: d.v[MI.ehf_hands], t: d.t[0], e: d.e[0], ours: d.k === "uni" };
+    });
+    DAT.forEach(function (d, i) { if (d.ours) UNI = i; });
+    HALF.body = Math.max.apply(null, MESH.map(function (M) { var e = M.m.body_ext; return Math.max(e[0], -e[1], e[2]); }));
+    HALF.hand = Math.max.apply(null, MESH.map(function (M) { var e = M.m.hand_ext; return Math.max(e[0], -e[1], e[2]); }));
+    ORDER = DAT.map(function (d, i) { return i; }).sort(function (a, b) { return DAT[a].t - DAT[b].t; });
+    DRAW = ORDER.filter(function (i) { return i !== UNI; }).concat([UNI]);
+    var t0 = 0.7, step = 0.32;   // the order of the animation: the faster methods first, UniBody last
+    MESH.forEach(function (M, i) { APPEAR[i] = i === UNI ? t0 + (N - 1) * step + 0.35 : t0 + i * step; });
+    REG0 = APPEAR[UNI] + POP + 0.25; END = REG0 + REG + 0.1;
+    build();
+    tabs.forEach(function (b) {
+      b.addEventListener("click", function () { setPart(b.getAttribute("data-v")); });
+      b.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowRight" || ev.key === "ArrowLeft") { ev.preventDefault(); setPart(b.getAttribute("data-v") === "body" ? "hand" : "body", true); }
+      });
+    });
+    var start = function () { if (!st.introT && !st.done) st.introT = performance.now(); };
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(function (es) {
+        es.forEach(function (e) { st.visible = e.isIntersecting; if (st.visible) { start(); kick(); } });
+      }, { threshold: 0.4 }).observe(host);
+    } else { st.visible = true; start(); kick(); }
+    document.addEventListener("visibilitychange", function () { if (!document.hidden) kick(); });
+    var lastW = host.clientWidth;
+    window.addEventListener("resize", function () {
+      if (Math.round(host.clientWidth) === Math.round(lastW)) return;
+      lastW = host.clientWidth; build(); st.svg = true;
+      if (st.raf) return;
+      frame(performance.now());
+    });
+  }
+
+  /* the larger view: drag to turn, scroll or pinch to zoom; the values of that point next to it */
+  var dlg = document.getElementById("tr-dlg"), dcv = dlg.querySelector("canvas"), DG = null;
+  var dv = { i: 0, p: "body", yaw: 0, pitch: 0, zoom: 1, auto: !REDUCE, raf: 0, last: 0 };
+  var dPart = document.getElementById("dlg-part"), dVals = document.getElementById("dlg-vals"), dRole = document.getElementById("dlg-role");
+  var dPrev = document.getElementById("dlg-prev"), dNext = document.getElementById("dlg-next");
+  function clampZ(z) { return Math.max(0.6, Math.min(5, z)); }
+  function clampP(p) { return Math.max(-1.45, Math.min(1.45, p)); }
+  function resetView() { dv.yaw = 0; dv.pitch = 0; dv.zoom = 1; dv.auto = !REDUCE; }
+  function fillDlg() {
+    var i = dv.i, d = DAT[i], M = MESH[i];
+    document.getElementById("dlg-name").textContent = d.n;
+    document.getElementById("dlg-sw").style.background = d.ours ? OURS : rgb(d.c, 0.85);
+    dRole.textContent = ROLE[d.n] || ""; dRole.hidden = !ROLE[d.n];
+    dVals.textContent = "";
+    [["body", PART.body.dt, d.body.toFixed(1) + " mm", PART.body.dd], ["hand", PART.hand.dt, d.hand.toFixed(1) + " mm", PART.hand.dd],
+     ["", "Time per person", d.t + " ms", "one A100, as released"], ["", "GPU energy per person", d.e.toFixed(1) + " J", "one A100"]
+    ].forEach(function (r) {
+      var row = H("div", r[0] && r[0] === dv.p ? { "class": "on" } : null, dVals), dt = H("dt", null, row, r[1]);
+      H("small", null, dt, r[3]); H("dd", null, row, r[2]);
+    });
+    document.getElementById("dlg-model").textContent = "Body model: " + (M.m.topo === "mhr" ? "MHR" : "SMPL-X") + ", " +
+      M.nv.toLocaleString("en-US") + " vertices.";
+    document.getElementById("dlg-photo").src = dv.p === "hand" ? "media/trade/photo-hand.jpg" : "media/trade/photo.jpg";
+    [].forEach.call(dPart.querySelectorAll("button"), function (b) { b.setAttribute("aria-pressed", b.getAttribute("data-v") === dv.p ? "true" : "false"); });
+    var k = ORDER.indexOf(i), pi = ORDER[(k + N - 1) % N], ni = ORDER[(k + 1) % N];
+    dPrev.textContent = "‹ " + DAT[pi].n; dPrev._i = pi; dPrev.setAttribute("aria-label", "Previous method by time: " + DAT[pi].n);
+    dNext.textContent = DAT[ni].n + " ›"; dNext._i = ni; dNext.setAttribute("aria-label", "Next method by time: " + DAT[ni].n);
+  }
+  function sizeDlg() {
+    var r = dcv.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2);
+    dcv.width = Math.max(1, Math.round(r.width * dpr)); dcv.height = Math.max(1, Math.round(r.height * dpr));
+  }
+  function dframe(now) {
+    dv.raf = 0;
+    if (!dlg.open) return;
+    var dt = dv.last ? Math.min(0.05, (now - dv.last) / 1000) : 0;
+    dv.last = now;
+    if (dv.auto) dv.yaw += dt * 0.45;
+    var gl = DG.gl, w = dcv.width, h = dcv.height, M = MESH[dv.i], hand = dv.p === "hand";
+    gl.disable(gl.SCISSOR_TEST); gl.viewport(0, 0, w, h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    var R = hand ? M.m.hand_radius : M.rad, c = hand ? M.m.hand_center : [0, 0, 0], asp = w / h, fov = 0.5;
+    var fy = asp >= 1 ? fov : 2 * Math.atan(Math.tan(fov / 2) / asp), dist = R / Math.sin(fov / 2) * 1.04 / dv.zoom;
+    var mv = m4mul(m4tr(0, 0, -dist), m4mul(m4rotX(dv.pitch), m4mul(m4rotY(dv.yaw), m4tr(-c[0], -c[1], -c[2]))));
+    DG.draw(dv.i, dv.p, mv, m4persp(fy, asp, Math.max(0.005, dist - 1.2 * R), dist + 1.5 * R), 1, false);
+    if (dv.auto) dv.raf = requestAnimationFrame(dframe); else dv.last = 0;
+  }
+  function dkick() { if (!dv.raf && dlg.open) dv.raf = requestAnimationFrame(dframe); }
+  function show(i) { dv.i = i; resetView(); fillDlg(); dkick(); }
+  function openDlg(i) {
+    if (!DG) { try { DG = renderer(dcv); } catch (e) { DG = null; } if (!DG) return; }
+    dv.p = partNow();
+    if (dlg.showModal) dlg.showModal(); else dlg.setAttribute("open", "");
+    sizeDlg(); show(i);
+    dcv.focus({ preventScroll: true });
+  }
+  segment(dPart, function (v) { dv.p = v; resetView(); fillDlg(); dkick(); });
+  document.getElementById("dlg-reset").addEventListener("click", function () { resetView(); dkick(); });
+  document.getElementById("dlg-x").addEventListener("click", function () { dlg.close(); });
+  dPrev.addEventListener("click", function () { show(dPrev._i); });
+  dNext.addEventListener("click", function () { show(dNext._i); });
+  dlg.addEventListener("click", function (e) { if (e.target === dlg) dlg.close(); });
+  dlg.addEventListener("close", function () { if (dv.raf) cancelAnimationFrame(dv.raf); dv.raf = 0; dv.last = 0; kick(); });
+  window.addEventListener("resize", function () { if (dlg.open) { sizeDlg(); dkick(); } });
+  var ptrs = {};
+  dcv.addEventListener("pointerdown", function (e) {
+    dcv.setPointerCapture(e.pointerId); ptrs[e.pointerId] = [e.clientX, e.clientY]; dv.auto = false; dcv.classList.add("drag");
+  });
+  dcv.addEventListener("pointermove", function (e) {
+    var p = ptrs[e.pointerId];
+    if (!p) return;
+    var ids = Object.keys(ptrs);
+    if (ids.length === 1) { dv.yaw += (e.clientX - p[0]) * 0.01; dv.pitch = clampP(dv.pitch + (e.clientY - p[1]) * 0.01); }
+    else if (ids.length === 2) {
+      var o = ptrs[ids[0] === String(e.pointerId) ? ids[1] : ids[0]];
+      var d0 = Math.hypot(p[0] - o[0], p[1] - o[1]), d1 = Math.hypot(e.clientX - o[0], e.clientY - o[1]);
+      if (d0 > 0) dv.zoom = clampZ(dv.zoom * d1 / d0);
+    }
+    p[0] = e.clientX; p[1] = e.clientY; dkick();
+  });
+  ["pointerup", "pointercancel"].forEach(function (n) {
+    dcv.addEventListener(n, function (e) { delete ptrs[e.pointerId]; if (!Object.keys(ptrs).length) dcv.classList.remove("drag"); });
+  });
+  dcv.addEventListener("wheel", function (e) { e.preventDefault(); dv.zoom = clampZ(dv.zoom * Math.exp(-e.deltaY * 0.0015)); dv.auto = false; dkick(); }, { passive: false });
+  dcv.addEventListener("dblclick", function () { resetView(); dkick(); });
+  dcv.addEventListener("keydown", function (e) {
+    var k = e.key, used = true;
+    if (k === "ArrowLeft") dv.yaw -= 0.25; else if (k === "ArrowRight") dv.yaw += 0.25;
+    else if (k === "ArrowUp") dv.pitch = clampP(dv.pitch - 0.2); else if (k === "ArrowDown") dv.pitch = clampP(dv.pitch + 0.2);
+    else if (k === "+" || k === "=") dv.zoom = clampZ(dv.zoom * 1.2); else if (k === "-") dv.zoom = clampZ(dv.zoom / 1.2);
+    else used = false;
+    if (used) { e.preventDefault(); dv.auto = false; dkick(); }
+  });
+
+  if (window.matchMedia && window.matchMedia("(hover: none)").matches) {
+    fig.querySelector(".tr-hint").textContent = "Tap a reconstruction to inspect it in 3D";
+    dlg.querySelector(".dlg-help").textContent = "Drag to turn it, pinch to zoom";
+  }
+  try { G = renderer(cv); } catch (e) { G = null; }
+  if (!G || !window.fetch || !window.Promise) { fail(); return; }
+  cv.addEventListener("webglcontextlost", fail);
+  Promise.all([
+    fetch("media/trade/meshes.json").then(function (r) { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    fetch("media/trade/meshes.bin").then(function (r) { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); })
+  ]).then(function (res) { init(res[0], res[1]); }).catch(function (e) { if (window.console) console.warn("Figure 5:", e); fail(); });
+})();
+
+/* copy buttons: quickstart and BibTeX */
+[].forEach.call(document.querySelectorAll("button[data-copy]"), function (btn) {
+  var pre = document.getElementById(btn.getAttribute("data-copy"));
+  btn.addEventListener("click", function () {
+    var done = function () { btn.textContent = "Copied"; setTimeout(function () { btn.textContent = "Copy"; }, 1500); };
+    var sel = function () { var r = document.createRange(); r.selectNodeContents(pre); var s = window.getSelection(); s.removeAllRanges(); s.addRange(r); btn.textContent = "Selected"; };
+    try { navigator.clipboard.writeText(pre.textContent).then(done, sel); } catch (e) { sel(); }
+  });
+});
+
+/* in-page links scroll in script (they also work where the page is embedded), and the contents rail follows along */
+document.addEventListener("click", function (ev) {
+  var a = ev.target.closest && ev.target.closest('a[href^="#"]');
+  if (!a || ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+  var id = a.getAttribute("href").slice(1), t = document.getElementById(id);
+  if (!t) return;
+  ev.preventDefault();
+  t.scrollIntoView({ behavior: REDUCE ? "auto" : "smooth", block: "start" });
+  try { history.replaceState(null, "", "#" + id); } catch (e) { /* not allowed on some embedded pages */ }
+});
+var links = [].slice.call(document.querySelectorAll("nav.toc ol a"));
+if ("IntersectionObserver" in window) {
+  var map = {};
+  links.forEach(function (a) { map[a.getAttribute("href").slice(1)] = a; });
+  var tio = new IntersectionObserver(function (entries) {
+    entries.forEach(function (en) {
+      if (en.isIntersecting && map[en.target.id]) { links.forEach(function (a) { a.classList.remove("on"); }); map[en.target.id].classList.add("on"); }
+    });
+  }, { rootMargin: "-20% 0px -70% 0px" });
+  Object.keys(map).forEach(function (id) { var t = document.getElementById(id); if (t) tio.observe(t); });
+}
+})();
+</script>
+</html>
