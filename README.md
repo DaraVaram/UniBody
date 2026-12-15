@@ -254,8 +254,8 @@ If you use UniBody, please cite the paper:
 ```bibtex
 @inproceedings{yang2026sam,
   title     = {{SAM 3D Body}: Robust Full-Body Human Mesh Recovery},
-  author    = {Yang, Xitong and Kukreja, Devansh and Pinkus, Don and Fan, Taosha and Park, Jinhyung and Shin, Soyong and Cao, Jinkun and Liu, Jia-Wei and Ugrinovic, Nicol{\'a}s and Sagar, Anushka and others},
-  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition},
+  author    = {Yang, Xitong and Kukreja, Devansh and Pinkus, Don and Sagar, Anushka and Fan, Taosha and Park, Jinhyung and Shin, Soyong and Cao, Jinkun and Liu, Jiawei and Ugrinovic, Nicol{\'a}s and others},
+  booktitle = {Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)},
   pages     = {7209--7219},
   year      = {2026}
 }
@@ -313,7 +313,7 @@ If you use UniBody, please cite the paper:
 UniBody builds on [SAM 3D Body](https://github.com/facebookresearch/sam-3d-body) and
 [Fast SAM 3D Body](https://github.com/yangtiming/Fast-SAM-3D-Body), and reconstructs people with the
 [Momentum Human Rig](https://github.com/facebookresearch/MHR). We thank their authors for releasing their models and
-code, the Research Computing Platform (RCP) at EPFL for its service infrastructure, and the AIT Lab team at ETH Zürich
+code, the Integrated Computing Platform (ICP) at EPFL for its service infrastructure, and the AIT Lab team at ETH Zürich
 for providing the EMDB dataset.
 
 This work has received funding from the Swiss State Secretariat for Education, Research and Innovation (SERI) under
