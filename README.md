@@ -9,7 +9,7 @@
 <p align="center">
   <img src="https://img.shields.io/badge/Paper-coming_soon-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white" alt="Paper: coming soon">
   &nbsp;
-  <a href="https://daravaram.github.io/unibody">
+  <a href="https://daravaram.github.io/UniBody">
     <img src="https://img.shields.io/badge/🌐_Project-Page-6A1B9A?style=for-the-badge" alt="Project Page">
   </a>
   &nbsp;
@@ -121,8 +121,8 @@ the hand (see the paper).
 Python 3.12 and a CUDA GPU (a CPU works too, slowly). Tested with PyTorch 2.7 to 2.15.
 
 ```bash
-git clone https://github.com/DaraVaram/unibody.git
-cd unibody
+git clone https://github.com/DaraVaram/UniBody.git
+cd UniBody
 python -m venv .venv && source .venv/bin/activate
 pip install torch torchvision          # the build for your CUDA, see https://pytorch.org
 pip install -r requirements.txt
