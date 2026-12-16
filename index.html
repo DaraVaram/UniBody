@@ -367,7 +367,7 @@ footer p { margin: 0 0 8px; }
   <p class="tb-aff"><sup>1</sup><a href="https://www.epfl.ch/labs/esl/">Embedded Systems Laboratory (ESL)</a>, École Polytechnique Fédérale de Lausanne (EPFL), Switzerland</p>
   <p class="tb-abstract">SAM 3D Body recovers a whole-body 3D mesh, hands included, from a single photo. For every person, it encodes three high-resolution crops, runs two decoders and merges their hands with a hand-written rule. UniBody keeps one decoder, which reads the body crop and two small hand crops together: about a third of the vision tokens. Distilled from Fast SAM 3D Body on unlabeled images, it stays within a small, fixed margin of its teacher, or beats it, on all 20 metrics we measure across five benchmarks. It runs 1.8× faster for one person and 3.1× faster for 16 (8.9× and 7.5× faster than SAM 3D Body), on 2.3× to 3.3× less GPU energy.</p>
   <div class="tb-links">
-    <span class="lnk soon" aria-disabled="true" title="The pre-print link will be added here"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5 2.5h7l4 4v11H5z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 2.5v4h4M7.5 10h6M7.5 13h6"/></svg>Paper <small>coming soon</small></span>
+    <a class="lnk" href="https://arxiv.org/abs/2612.24195"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" d="M5 2.5h7l4 4v11H5z"/><path fill="none" stroke="currentColor" stroke-width="1.6" d="M12 2.5v4h4M7.5 10h6M7.5 13h6"/></svg>Paper <small>arXiv</small></a>
     <a class="lnk dark" href="https://github.com/DaraVaram/UniBody"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Code</a>
     <a class="lnk" href="https://huggingface.co/DaraV/UniBody"><img src="assets/hf-logo.svg" alt="" width="19" height="19">Model <small>Hugging Face</small></a>
     <a class="lnk" href="#use"><svg viewBox="0 0 20 20" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M6.5 6.5 3 10l3.5 3.5M13.5 6.5 17 10l-3.5 3.5M11.5 4.5l-3 11"/></svg>Quickstart</a>
@@ -376,7 +376,7 @@ footer p { margin: 0 0 8px; }
   <div class="tb-foot">
     <dl class="tb-meta">
       <div><dt>Date:</dt><dd>December 2026</dd></div>
-      <div><dt>Paper:</dt><dd>pre-print, link coming soon · <a href="#cite">Cite</a></dd></div>
+      <div><dt>Paper:</dt><dd><a href="https://arxiv.org/abs/2612.24195">arXiv:2612.24195</a> · <a href="#cite">Cite</a></dd></div>
       <div><dt>Built on:</dt><dd><a href="https://github.com/facebookresearch/sam-3d-body">SAM 3D Body</a> and <a href="https://github.com/yangtiming/Fast-SAM-3D-Body">Fast SAM 3D Body</a></dd></div>
       <div><dt>Correspondence:</dt><dd><a href="mailto:dara.varam@epfl.ch">dara.varam@epfl.ch</a></dd></div>
     </dl>
@@ -620,14 +620,17 @@ python demo.py --image photo.jpg</pre>
 <section id="cite">
   <div class="col"><div class="eyebrow">Citation</div><h2>How to cite</h2>
     <p>If UniBody is useful to you, please cite the paper:</p>
-    <p class="cite-text">D. Varam, T. Aminosharieh Najafi and D. Atienza, “UniBody: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body,” pre-print, 2026.</p>
+    <p class="cite-text">D. Varam, T. Aminosharieh Najafi and D. Atienza, “UniBody: One Decoder Is Enough for Label-Free Acceleration of SAM 3D Body,” arXiv:2612.24195, 2026.</p>
     <div class="cite-bib">
       <div class="p-head"><span class="mono">BibTeX</span><button type="button" class="btn" data-copy="cite-pre">Copy</button></div>
       <pre class="ptext" id="cite-pre" tabindex="0">@misc{varam2026unibody,
-  title  = {{UniBody}: One Decoder Is Enough for Label-Free Acceleration of {SAM} {3D} {Body}},
-  author = {Varam, Dara and Aminosharieh Najafi, Taraneh and Atienza, David},
-  year   = {2026},
-  note   = {Pre-print}
+  title         = {{UniBody}: One Decoder Is Enough for Label-Free Acceleration of {SAM} {3D} {Body}},
+  author        = {Varam, Dara and Aminosharieh Najafi, Taraneh and Atienza, David},
+  year          = {2026},
+  eprint        = {2612.24195},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2612.24195}
 }</pre>
     </div>
   </div>
