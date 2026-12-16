@@ -7,7 +7,7 @@
 [Embedded Systems Laboratory (ESL)](https://www.epfl.ch/labs/esl/), École Polytechnique Fédérale de Lausanne (EPFL), Switzerland
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Paper-coming_soon-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white" alt="Paper: coming soon">
+  <a href="https://arxiv.org/abs/2612.24195"><img src="https://img.shields.io/badge/arXiv-2612.24195-b31b1b?style=for-the-badge&logo=arxiv&logoColor=white" alt="arXiv: 2612.24195"></a>
   &nbsp;
   <a href="https://daravaram.github.io/UniBody">
     <img src="https://img.shields.io/badge/🌐_Project-Page-6A1B9A?style=for-the-badge" alt="Project Page">
@@ -241,10 +241,13 @@ If you use UniBody, please cite the paper:
 
 ```bibtex
 @misc{varam2026unibody,
-  title  = {{UniBody}: One Decoder Is Enough for Label-Free Acceleration of {SAM} {3D} {Body}},
-  author = {Varam, Dara and Aminosharieh Najafi, Taraneh and Atienza, David},
-  year   = {2026},
-  note   = {Pre-print}
+  title         = {{UniBody}: One Decoder Is Enough for Label-Free Acceleration of {SAM} {3D} {Body}},
+  author        = {Varam, Dara and Aminosharieh Najafi, Taraneh and Atienza, David},
+  year          = {2026},
+  eprint        = {2612.24195},
+  archivePrefix = {arXiv},
+  primaryClass  = {cs.CV},
+  url           = {https://arxiv.org/abs/2612.24195}
 }
 ```
 
