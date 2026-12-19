@@ -18,9 +18,6 @@
   </a>
 </p>
 
-> [!NOTE]
-> Pre-release: the paper, the project page and the model go live with the public release.
-
 <p align="center">
   <img src="assets/teaser.gif" width="100%" alt="The same photo processed by SMPLer-X-B, SAM 3D Body, Fast SAM 3D Body and UniBody: a time bar fills at each method's speed, then each 3D body and hand reconstruction appears. UniBody takes 58 ms per person, against 106 ms for Fast SAM 3D Body and 490 ms for SAM 3D Body.">
 </p>
