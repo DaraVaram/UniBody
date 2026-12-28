@@ -188,6 +188,27 @@ On a GPU, the demo also prints the network time per call. `--fast` compiles the 
 the setting of the paper's timings (the first calls then take about a minute). `--device cpu` runs without a GPU.
 `python demo.py --help` lists the other options.
 
+### Optional TensorRT encoder
+
+The released 448/160 DINOv3 H+ checkpoint supports a single-person FP16 TensorRT encoder with TensorRT 10.16.
+It combines the linear projections for the body and both hand crops while keeping their attention separate.
+The original crop geometry, decoder and outputs are used. With `--fast`, PyTorch still compiles the decoder and slim MHR.
+
+Install the TensorRT 10.16 Python bindings and CUDA runtime for your GPU (tested with TensorRT 10.16.1.11,
+PyTorch 2.10.0+cu128 and an RTX 4060 Laptop GPU). Build locally from the UniBody checkpoint:
+
+```bash
+python -m unibody.build_trt_encoder checkpoints/unibody.pt checkpoints/encoder-fp16.plan
+python demo.py --image assets/examples/skateboard.jpg --max-people 1 --fast \
+    --trt-encoder checkpoints/encoder-fp16.plan
+```
+
+The plan was about 1.57 GiB on the tested GPU. Keep its adjacent `.plan.json` file with it. The loader checks the
+plan, checkpoint, crop layout and TensorRT version. Rebuild after changing the checkpoint, TensorRT version or
+target GPU. Only load plans you built or trust. The Python API uses
+`UniBody(checkpoint, dev="cuda", pair_hands=True, trt_encoder=plan_path)`. Run one person at a time on the CUDA
+stream that created the model. The original PyTorch path remains the default for CPU and batches of people.
+
 ### Python
 
 Run from the repository root. Any person detector works: UniBody needs a box and the COCO-17 keypoints for each

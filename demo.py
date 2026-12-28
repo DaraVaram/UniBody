@@ -54,10 +54,11 @@ def overlay(img_rgb, verts, faces, K):
     return np.concatenate([img_rgb, over], 1)
 
 
-def compile_fast(model):
+def compile_fast(model, compile_encoder=True):
     """The paper's benchmark mode: torch.compile on the encoder pass, the body decoder (bf16) and the slim MHR."""
     torch.backends.cuda.matmul.allow_tf32 = torch.backends.cudnn.allow_tf32 = True
-    model.fovea._encode_vit_joint = torch.compile(model.fovea._encode_vit_joint, mode="default", dynamic=False)
+    if compile_encoder:
+        model.fovea._encode_vit_joint = torch.compile(model.fovea._encode_vit_joint, mode="default", dynamic=False)
     model.model.decoder.apply_compile(mode="default", dtype=torch.bfloat16)
     model.fovea._slim_mhr = torch.compile(model.fovea._slim_mhr, mode="default")
 
@@ -76,6 +77,7 @@ def main():
     ap.add_argument("--max-people", type=int, default=16)
     ap.add_argument("--runs", type=int, default=20, help="timed calls after warm-up (GPU only)")
     ap.add_argument("--fast", action="store_true", help="torch.compile + bf16 decoder, as in the paper's timings")
+    ap.add_argument("--trt-encoder", help="locally built TensorRT encoder plan for single-person CUDA inference")
     ap.add_argument("--verbose", action="store_true", help="keep the upstream loaders' warnings")
     a = ap.parse_args()
 
@@ -105,12 +107,14 @@ def main():
     print(f"{a.image}: {W}x{H}, {people(len(boxes))}")
     if not len(boxes):
         return
+    if a.trt_encoder is not None and (len(boxes) != 1 or not a.device.startswith("cuda")):
+        ap.error("--trt-encoder requires CUDA and one person (use --max-people 1)")
     K = unibody.default_K(W, H)
 
     t = time.time()
-    model = unibody.UniBody(a.unibody, dev=a.device, pair_hands=True)
+    model = unibody.UniBody(a.unibody, dev=a.device, pair_hands=True, trt_encoder=a.trt_encoder)
     if a.fast:
-        compile_fast(model)
+        compile_fast(model, compile_encoder=a.trt_encoder is None)
     print(f"model loaded in {time.time() - t:.1f} s on {a.device}")
 
     t = time.perf_counter()
@@ -129,8 +133,9 @@ def main():
                 model.forward(batch)
                 torch.cuda.synchronize()
                 ms.append((time.perf_counter() - t) * 1000)
+            backend = ", TensorRT encoder" if a.trt_encoder is not None else ""
             print(f"network: {np.median(ms):.1f} ms per call for {people(len(boxes))} (median of {a.runs}, "
-                  f"{torch.cuda.get_device_name()}{', --fast' if a.fast else ''}); crops on the CPU: {crop_ms:.1f} ms")
+                  f"{torch.cuda.get_device_name()}{', --fast' if a.fast else ''}{backend}); crops on the CPU: {crop_ms:.1f} ms")
 
     f32 = lambda x: x.detach().float().cpu().numpy()  # noqa: E731
     verts = f32(out["pred_vertices"]) + f32(out["pred_cam_t"])[:, None]

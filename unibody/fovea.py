@@ -536,11 +536,13 @@ class FoveaWholeBody(nn.Module):
             if loc_list is not None:
                 loc_list.append(body_grid_coords_01(B, Hr, x_body.device))
 
-        coords = torch.cat(coords_list, dim=1)
-        if loc_list is not None:
-            rope = continuous_rope_from_xy01(enc.rope_embed, coords, local_coords_xy01=torch.cat(loc_list, dim=1))
-        else:
-            rope = continuous_rope_from_xy01(enc.rope_embed, coords)
+        trt_encoder = getattr(self, "_trt_encoder", None)
+        if trt_encoder is None:
+            coords = torch.cat(coords_list, dim=1)
+            if loc_list is not None:
+                rope = continuous_rope_from_xy01(enc.rope_embed, coords, local_coords_xy01=torch.cat(loc_list, dim=1))
+            else:
+                rope = continuous_rope_from_xy01(enc.rope_embed, coords)
 
         skip_set = self.cfg.parsed_skip_blocks()
 
@@ -554,7 +556,16 @@ class FoveaWholeBody(nn.Module):
                     return enc.norm(x[:, P:])
                 return enc.norm(x)[:, P:]
 
-        if self.cfg.enc_isolated and len(toks) > 2:
+        if trt_encoder is not None:
+            if B != 1 or len(toks) != 4 or nl != nr or keep is not None:
+                raise ValueError("TensorRT encoder requires one person and three dense crops")
+            body_tokens = torch.cat([prefix, toks[1]], dim=1)
+            hand_tokens = torch.cat([prefix.expand(2, -1, -1), torch.cat(toks[2:], dim=0)], dim=1)
+            body_rope = continuous_rope_from_xy01(enc.rope_embed, coords_list[0])
+            hand_rope = continuous_rope_from_xy01(enc.rope_embed, torch.cat(coords_list[1:], dim=0))
+            xb, xh = trt_encoder.encode_pair(body_tokens, body_rope, hand_tokens, hand_rope)
+            x_patches = torch.cat([xb, xh[:1], xh[1:]], dim=1)
+        elif self.cfg.enc_isolated and len(toks) > 2:
             assert loc_list is None, "enc_isolated is not defined for scale_decomp RoPE"
 
             def run_body():  # cfg.tome_r: the body crop with token merging (the full grid comes back)
