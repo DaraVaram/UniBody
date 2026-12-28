@@ -35,9 +35,17 @@ def default_K(W, H):
 class UniBody:
     """UniBody: one pass of the shared encoder and the body decoder over a body crop and two hand crops per person.
     Inputs are cut with unibody.data.build_sample, the function UniBody was trained with. `pair_hands` encodes both
-    hand crops in one encoder call (the same arithmetic, faster); the paper's timings use it."""
+    hand crops in one encoder call (the same arithmetic, faster); the paper's timings use it.
+    `trt_encoder` enables a locally built TensorRT plan for single-person CUDA inference with paired hands."""
 
-    def __init__(self, ckpt, dev="cuda", exit_after=0, pair_hands=False):
+    def __init__(self, ckpt, dev="cuda", exit_after=0, pair_hands=False, *, trt_encoder=None):
+        if trt_encoder is not None:
+            from unibody.accelerate import tensorrt, use_tensorrt_encoder
+
+            if torch.device(dev).type != "cuda" or not pair_hands:
+                raise ValueError("TensorRT requires CUDA and pair_hands=True")
+            tensorrt()
+
         from unibody.fovea import load_fovea_ckpt, prune_decoder_layers
         from unibody.model import load_model
 
@@ -61,6 +69,8 @@ class UniBody:
         self.r_body, self.r_hand = cfg.r_body, (cfg.r_hand if cfg.mode != "body" else 0)
         self.tag = (os.path.splitext(os.path.basename(ckpt))[0] + (f"_exit{exit_after}" if exit_after else "")
                     + ("_pair" if pair_hands else ""))
+        if trt_encoder is not None:
+            use_tensorrt_encoder(self, trt_encoder, ckpt)
 
     def sample(self, img_rgb, box, kps17, K):
         """numpy fields of one person (run in data-loader workers)."""
@@ -74,6 +84,8 @@ class UniBody:
     @torch.no_grad()
     def forward(self, b):
         """b: collated `sample` dicts -> output dict for the batch."""
+        if getattr(self.fovea, "_trt_encoder", None) is not None and b["b_img"].shape[0] != 1:
+            raise ValueError("TensorRT encoder requires a single person")
         bb = pack(b, "b", self.dev)
         bl = pack(b, "lh", self.dev) if self.r_hand else None
         br = pack(b, "rh", self.dev) if self.r_hand else None
